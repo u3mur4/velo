@@ -10,91 +10,259 @@ import (
 )
 
 func makeSureDisk(disk *ghw.Disk) {
-	fmt.Printf("Disk: %v\n", disk)
+	fmt.Printf("%v\n", disk)
 	answer := ""
-	fmt.Print("Are you sure you want to format this disk? (YES/NO) ")
+	fmt.Print("Are you sure you selected the right disk? (YES/NO) ")
 	fmt.Scanln(&answer)
 	if answer != "YES" {
 		os.Exit(-1)
 	}
 }
 
+func buildDiskFilterOptions(cmd *cobra.Command) (diskremap.FilterOptions, error) {
+	opts := diskremap.FilterOptions{}
+
+	name, err := cmd.Flags().GetString("name")
+	if err != nil {
+		return opts, err
+	}
+	opts.Name = name
+
+	model, err := cmd.Flags().GetString("model")
+	if err != nil {
+		return opts, err
+	}
+	opts.Model = model
+
+	wwn, err := cmd.Flags().GetString("wwn")
+	if err != nil {
+		return opts, err
+	}
+	opts.WWN = wwn
+
+	serialNumber, err := cmd.Flags().GetString("serial")
+	if err != nil {
+		return opts, err
+	}
+	opts.SerialNumber = serialNumber
+
+	sizeBytes, err := cmd.Flags().GetUint64("size")
+	if err != nil {
+		return opts, err
+	}
+	opts.SizeBytes = sizeBytes
+
+	return opts, nil
+}
+
+func exitIfError(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func getDiskFromCommand(cmd *cobra.Command) (*ghw.Disk, error) {
+	opts, err := buildDiskFilterOptions(cmd)
+	if err != nil {
+		return nil, err
+	}
+
+	disk, err := diskremap.Find(opts)
+	if err != nil {
+		return nil, err
+	}
+
+	return disk, nil
+}
+
+// formatBytes converts bytes to human-readable format
+func formatBytes(bytes uint64) string {
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	value := float64(bytes)
+	unitIndex := 0
+
+	for value >= 1024 && unitIndex < len(units)-1 {
+		value /= 1024
+		unitIndex++
+	}
+
+	if unitIndex == 0 {
+		return fmt.Sprintf("%d %s", int64(value), units[unitIndex])
+	}
+	return fmt.Sprintf("%.2f %s", value, units[unitIndex])
+}
+
+// printDiskWithPartitions prints disk info and partitions in a tree format
+func printDiskWithPartitions(disk *ghw.Disk) {
+	// Print disk header
+	fmt.Printf("├─ Disk: %s\n", disk.Name)
+	fmt.Printf("│  ├─ Model: %s\n", disk.Model)
+	fmt.Printf("│  ├─ WWN: %s\n", disk.WWN)
+	fmt.Printf("│  ├─ Serial Number: %s\n", disk.SerialNumber)
+	fmt.Printf("│  ├─ Size: %s (%d bytes)\n", formatBytes(disk.SizeBytes), disk.SizeBytes)
+	fmt.Printf("│  ├─ Vendor: %s\n", disk.Vendor)
+	fmt.Printf("│  ├─ Drive Type: %s\n", disk.DriveType)
+	fmt.Printf("│  ├─ Removable: %v\n", disk.IsRemovable)
+	fmt.Printf("│  ├─ Physical Block Size: %d bytes\n", disk.PhysicalBlockSizeBytes)
+	fmt.Printf("│  ├─ Bus Path: %s\n", disk.BusPath)
+
+	// Print partitions
+	if len(disk.Partitions) == 0 {
+		fmt.Printf("│  └─ Partitions: None\n")
+	} else {
+		fmt.Printf("│  └─ Partitions:\n")
+		for i, partition := range disk.Partitions {
+			isLast := i == len(disk.Partitions)-1
+			prefix := "│     ├─"
+			if isLast {
+				prefix = "│     └─"
+			}
+
+			fmt.Printf("%s Name: %s\n", prefix, partition.Name)
+
+			// Format partition details
+			subPrefix := "│     │  "
+			if isLast {
+				subPrefix = "│        "
+			}
+
+			fmt.Printf("%s├─ Label: %s\n", subPrefix, partition.Label)
+			fmt.Printf("%s├─ Mount Point: %s\n", subPrefix, partition.MountPoint)
+			fmt.Printf("%s├─ Size: %s (%d bytes)\n", subPrefix, formatBytes(partition.SizeBytes), partition.SizeBytes)
+			fmt.Printf("%s├─ Type: %s\n", subPrefix, partition.Type)
+			fmt.Printf("%s├─ UUID: %s\n", subPrefix, partition.UUID)
+			fmt.Printf("%s├─ Filesystem Label: %s\n", subPrefix, partition.FilesystemLabel)
+			fmt.Printf("%s└─ Read Only: %v\n", subPrefix, partition.IsReadOnly)
+		}
+	}
+	fmt.Println()
+}
+
 func main() {
 	var rootCmd = &cobra.Command{Use: "disk-remap"}
 
 	var lockCmd = &cobra.Command{
-		Use:   "lock [DEVICE]",
-		Short: "Lock the specified disk",
+		Use:          "lock",
+		Short:        "Lock the specified disk",
+		SilenceUsage: true,
 		Run: func(cmd *cobra.Command, args []string) {
-			// disk, err := getDisk(args)
-			// // if we cannot get the default this just exit
-			// if err != nil && len(args) == 0 {
-			// 	return
-			// }
-			// exitIfErr(err)
-			// // makeSureDisk(disk)
+			disk, err := getDiskFromCommand(cmd)
+			exitIfError(err)
 
-			// file, err := get1MBlock(disk)
-			// exitIfErr(err)
-			// defer os.Remove(file)
+			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
+			exitIfError(err)
+			if !skipConfirm {
+				makeSureDisk(disk)
+			}
 
-			// status, err := CheckDevice(file)
-			// exitIfErr(err)
-			// if !status.HasSignature {
-			// 	return
-			// }
-
-			// err = toogle(file)
-			// exitIfErr(err)
-
-			// err = set1MBlock(disk, file)
-			// exitIfErr(err)
-
+			err = diskremap.Lock(disk)
+			exitIfError(err)
 		},
 	}
-	
+
 	var unlockCmd = &cobra.Command{
-		Use:   "unlock [DEVICE]",
+		Use:   "unlock",
 		Short: "Unlock the specified disk",
 		Run: func(cmd *cobra.Command, args []string) {
+			disk, err := getDiskFromCommand(cmd)
+			exitIfError(err)
+
+			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
+			exitIfError(err)
+			if !skipConfirm {
+				makeSureDisk(disk)
+			}
+
+			err = diskremap.Unlock(disk)
+			exitIfError(err)
 		},
 	}
 
 	var toogleCmd = &cobra.Command{
-		Use:   "toggle [DEVICE]",
+		Use:   "toggle",
 		Short: "Toggle lock/unlock state of the specified disk",
 		Run: func(cmd *cobra.Command, args []string) {
-			// disk, err := getDisk(args)
-			// exitIfErr(err)
-			// makeSureDisk(disk)
+			disk, err := getDiskFromCommand(cmd)
+			exitIfError(err)
 
-			// file, err := get1MBlock(disk)
-			// exitIfErr(err)
-			// defer os.Remove(file)
+			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
+			exitIfError(err)
+			if !skipConfirm {
+				makeSureDisk(disk)
+			}
 
-			// err = toogle(file)
-			// exitIfErr(err)
-
-			// err = set1MBlock(disk, file)
-			// exitIfErr(err)
+			err = diskremap.Toogle(disk)
+			exitIfError(err)
 		},
 	}
 
-	var listCmd = &cobra.Command{
-		Use:   "list",
+	var lsCmd = &cobra.Command{
+		Use:   "ls",
 		Short: "List all disks",
-		Long:  `List all disks in the system.`,
+		Long:  `List all disks in the system with their partitions and detailed information.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			disks, err := diskremap.All()
 			if err != nil {
-				return  err
+				return err
 			}
 
-			for _, disk := range disks {
-				fmt.Printf("Disk: %s, Model: %s, WWN: %s, Serial Number: %s, Size: %d bytes\n", disk.Name, disk.Model, disk.WWN, disk.SerialNumber, disk.SizeBytes)
+			if len(disks) == 0 {
+				fmt.Println("No disks found.")
+				return nil
+			}
+
+			fmt.Println("System Disks:")
+			fmt.Println()
+
+			for i, disk := range disks {
+				if i == len(disks)-1 {
+					// Last disk
+					fmt.Printf("└─ ")
+					printDiskWithPartitions(disk)
+				} else {
+					fmt.Printf("├─ ")
+					printDiskWithPartitions(disk)
+				}
 			}
 
 			return nil
+		},
+	}
+	
+	var createCmd = &cobra.Command{
+		Use:   "create",
+		Short: "Create a new disk remap",
+		Run: func(cmd *cobra.Command, args []string) {
+			disk, err := getDiskFromCommand(cmd)
+			exitIfError(err)
+
+			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
+			exitIfError(err)
+			if !skipConfirm {
+				makeSureDisk(disk)
+			}
+
+			err = diskremap.Create(disk)
+			exitIfError(err)
+		},
+	}
+	
+	var removeCmd = &cobra.Command{
+		Use:   "remove",
+		Short: "Remove an existing disk remap",
+		Run: func(cmd *cobra.Command, args []string) {
+			disk, err := getDiskFromCommand(cmd)
+			exitIfError(err)
+
+			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
+			exitIfError(err)
+			if !skipConfirm {
+				makeSureDisk(disk)
+			}
+
+			err = diskremap.Remove(disk)
+			exitIfError(err)
 		},
 	}
 
@@ -102,7 +270,20 @@ func main() {
 	rootCmd.AddCommand(unlockCmd)
 	rootCmd.AddCommand(toogleCmd)
 
-	rootCmd.AddCommand(listCmd)
+	rootCmd.AddCommand(lsCmd)
+	
+	rootCmd.AddCommand(createCmd)
+	rootCmd.AddCommand(removeCmd)
+
+	// Add flags for disk selection to lock, unlock, and toggle commands
+	for _, cmd := range []*cobra.Command{lockCmd, unlockCmd, toogleCmd, createCmd, removeCmd} {
+		cmd.Flags().String("name", "", "Disk name (e.g., sda, sdb)")
+		cmd.Flags().String("model", "", "Disk model")
+		cmd.Flags().String("wwn", "", "Disk WWN (World Wide Name)")
+		cmd.Flags().String("serial", "", "Disk serial number")
+		cmd.Flags().Uint64("size", 0, "Disk size in bytes")
+		cmd.Flags().Bool("skip-confirm", false, "Skip confirmation prompt")
+	}
 
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

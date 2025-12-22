@@ -2,7 +2,6 @@ package diskremap
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/jaypipes/ghw"
 )
@@ -26,7 +25,6 @@ func Lock(disk *ghw.Disk) error {
 		return fmt.Errorf("disk is already locked")
 	}
 
-
 	return Toogle(disk)
 }
 
@@ -36,8 +34,8 @@ func Unlock(disk *ghw.Disk) error {
 		return err
 	}
 
-	if status.HasSignature && strings.EqualFold(status.Type, "luks") {
-		return fmt.Errorf("disk is already locked")
+	if status.HasSignature {
+		return fmt.Errorf("disk is already unlocked")
 	}
 
 	return Toogle(disk)
