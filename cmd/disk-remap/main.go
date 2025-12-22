@@ -140,7 +140,15 @@ func printDiskWithPartitions(disk *ghw.Disk) {
 }
 
 func main() {
-	var rootCmd = &cobra.Command{Use: "disk-remap"}
+	var rootCmd = &cobra.Command{
+		Use: "disk-remap",
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if !diskremap.IsRoot() {
+				return fmt.Errorf("this command must be run as root")
+			}
+			return diskremap.CheckDependencies()
+		},
+	}
 
 	var lockCmd = &cobra.Command{
 		Use:          "lock",
@@ -229,7 +237,7 @@ func main() {
 			return nil
 		},
 	}
-	
+
 	var createCmd = &cobra.Command{
 		Use:   "create",
 		Short: "Create a new disk remap",
@@ -247,7 +255,7 @@ func main() {
 			exitIfError(err)
 		},
 	}
-	
+
 	var removeCmd = &cobra.Command{
 		Use:   "remove",
 		Short: "Remove an existing disk remap",
@@ -271,7 +279,7 @@ func main() {
 	rootCmd.AddCommand(toogleCmd)
 
 	rootCmd.AddCommand(lsCmd)
-	
+
 	rootCmd.AddCommand(createCmd)
 	rootCmd.AddCommand(removeCmd)
 
