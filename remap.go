@@ -14,7 +14,7 @@ func diskToFileName(disk *ghw.Disk) string {
 	return fmt.Sprintf("%s.data", disk.Name)
 }
 
-func Create(disk *ghw.Disk) error {
+func Create(disk *ghw.Disk, algo, password string) error {
 	Log.WithField("disk", disk.Name).Info("Starting virtual disk creation")
 
 	// 0. Ensure a clean slate by trying to remove any existing partial remaps
@@ -39,7 +39,11 @@ func Create(disk *ghw.Disk) error {
 		Log.WithError(err).Error("Failed to read disk header")
 		return err
 	}
-	xorData := xorWithIndex(data)
+	transformedData, err := transform(disk, data, algo, password)
+	if err != nil {
+		Log.WithError(err).Error("Failed to de-obfuscate data")
+		return err
+	}
 
 	// Rollback on failure
 	success := false
@@ -52,7 +56,7 @@ func Create(disk *ghw.Disk) error {
 
 	// 1. Write de-obfuscated data to shm
 	filename := diskToFileName(disk)
-	dataFilePath, err := WriteBytesToDevShm(filename, xorData)
+	dataFilePath, err := WriteBytesToDevShm(filename, transformedData)
 	if err != nil {
 		err = fmt.Errorf("failed to write de-obfuscated data to shm: %w", err)
 		Log.Error(err)

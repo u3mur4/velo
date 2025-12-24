@@ -163,13 +163,16 @@ func main() {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
 
+			password, _ := cmd.Flags().GetString("password")
+			algo, _ := cmd.Flags().GetString("algo")
+
 			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
 			exitIfError(err)
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Lock(disk)
+			err = diskremap.Lock(disk, algo, password)
 			exitIfError(err)
 		},
 	}
@@ -181,13 +184,16 @@ func main() {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
 
+			password, _ := cmd.Flags().GetString("password")
+			algo, _ := cmd.Flags().GetString("algo")
+
 			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
 			exitIfError(err)
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Unlock(disk)
+			err = diskremap.Unlock(disk, algo, password)
 			exitIfError(err)
 		},
 	}
@@ -199,13 +205,16 @@ func main() {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
 
+			password, _ := cmd.Flags().GetString("password")
+			algo, _ := cmd.Flags().GetString("algo")
+
 			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
 			exitIfError(err)
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Toogle(disk)
+			err = diskremap.Toogle(disk, algo, password)
 			exitIfError(err)
 		},
 	}
@@ -250,13 +259,16 @@ func main() {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
 
+			password, _ := cmd.Flags().GetString("password")
+			algo, _ := cmd.Flags().GetString("algo")
+
 			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
 			exitIfError(err)
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Create(disk)
+			err = diskremap.Create(disk, algo, password)
 			exitIfError(err)
 		},
 	}
@@ -296,6 +308,8 @@ func main() {
 		cmd.Flags().String("serial", "", "Disk serial number")
 		cmd.Flags().Uint64("size", 0, "Disk size in bytes")
 		cmd.Flags().Bool("skip-confirm", false, "Skip confirmation prompt")
+		cmd.Flags().StringP("password", "p", "", "Password for obfuscation")
+		cmd.Flags().String("algo", "xor-static", "Obfuscation algorithm (xor-static, xor-keyed, aes)")
 	}
 
 	if err := rootCmd.Execute(); err != nil {

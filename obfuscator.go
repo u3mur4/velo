@@ -1,13 +1,51 @@
 package diskremap
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
 	"fmt"
 
 	"github.com/jaypipes/ghw"
+	"github.com/sirupsen/logrus"
 )
 
+func transform(disk *ghw.Disk, data []byte, algo, password string) ([]byte, error) {
+	metadataSalt := disk.SerialNumber + disk.WWN
+	Log.WithFields(logrus.Fields{
+		"disk": disk.Name,
+		"algo": algo,
+	}).Debug("Applying data transformation")
+
+	switch algo {
+	case "xor-static":
+		return xorWithIndex(data), nil
+	case "xor-keyed":
+		key := sha256.Sum256([]byte(password + metadataSalt))
+		out := make([]byte, len(data))
+		for i, b := range data {
+			out[i] = b ^ key[i%len(key)]
+		}
+		return out, nil
+	case "aes":
+		key := sha256.Sum256([]byte(password))
+		nonce := sha256.Sum256([]byte(metadataSalt))
+
+		block, err := aes.NewCipher(key[:])
+		if err != nil {
+			return nil, err
+		}
+
+		stream := cipher.NewCTR(block, nonce[:aes.BlockSize])
+		out := make([]byte, len(data))
+		stream.XORKeyStream(out, data)
+		return out, nil
+	default:
+		return nil, fmt.Errorf("unsupported algorithm: %s", algo)
+	}
+}
+
 func xorWithIndex(data []byte) []byte {
-	Log.Debug("Applying XOR obfuscation")
 	out := make([]byte, len(data))
 	copy(out, data)
 	for i, b := range out {
@@ -16,7 +54,7 @@ func xorWithIndex(data []byte) []byte {
 	return out
 }
 
-func Lock(disk *ghw.Disk) error {
+func Lock(disk *ghw.Disk, algo, password string) error {
 	Log.WithField("disk", disk.Name).Info("Locking disk")
 	status, err := Status(disk)
 	if err != nil {
@@ -30,10 +68,10 @@ func Lock(disk *ghw.Disk) error {
 		return err
 	}
 
-	return Toogle(disk)
+	return Toogle(disk, algo, password)
 }
 
-func Unlock(disk *ghw.Disk) error {
+func Unlock(disk *ghw.Disk, algo, password string) error {
 	Log.WithField("disk", disk.Name).Info("Unlocking disk")
 	status, err := Status(disk)
 	if err != nil {
@@ -47,10 +85,10 @@ func Unlock(disk *ghw.Disk) error {
 		return err
 	}
 
-	return Toogle(disk)
+	return Toogle(disk, algo, password)
 }
 
-func Toogle(disk *ghw.Disk) error {
+func Toogle(disk *ghw.Disk, algo, password string) error {
 	Log.WithField("disk", disk.Name).Debug("Toggling obfuscation state")
 	data, err := readFirstMiB(disk)
 	if err != nil {
@@ -58,11 +96,15 @@ func Toogle(disk *ghw.Disk) error {
 		return err
 	}
 
-	xorData := xorWithIndex(data)
-
-	err = writeFirstMiB(disk, xorData)
+	transformedData, err := transform(disk, data, algo, password)
 	if err != nil {
-		Log.WithError(err).Error("Failed to write obfuscated header to disk")
+		Log.WithError(err).Error("Failed to transform data")
+		return err
+	}
+
+	err = writeFirstMiB(disk, transformedData)
+	if err != nil {
+		Log.WithError(err).Error("Failed to write transformed header to disk")
 		return err
 	}
 	Log.WithField("disk", disk.Name).Debug("Disk toggle completed")
