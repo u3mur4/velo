@@ -29,8 +29,10 @@ type FilterOptions struct {
 }
 
 func Find(opts FilterOptions) (*ghw.Disk, error) {
+	Log.WithField("options", opts).Debug("Searching for disk matching criteria")
 	disks, err := All()
 	if err != nil {
+		Log.WithError(err).Error("Failed to list disks")
 		return nil, err
 	}
 
@@ -59,11 +61,16 @@ func Find(opts FilterOptions) (*ghw.Disk, error) {
 	}
 
 	if len(possibleDisks) == 0 {
-		return nil, fmt.Errorf("no disk found matching criteria")
+		err := fmt.Errorf("no disk found matching criteria")
+		Log.Debug(err)
+		return nil, err
 	} else if len(possibleDisks) > 1 {
-		return nil, fmt.Errorf("no unique disk found")
+		err := fmt.Errorf("no unique disk found")
+		Log.Warn(err)
+		return nil, err
 	}
 
+	Log.WithField("disk", possibleDisks[0].Name).Debug("Found unique disk")
 	return possibleDisks[0], nil
 }
 
@@ -74,6 +81,7 @@ type DeviceStatus struct {
 }
 
 func Status(disk *ghw.Disk) (DeviceStatus, error) {
+	Log.WithField("disk", disk.Name).Debug("Probing device status")
 	// Command: blkid -p <device>
 	// -p: Low-level probing (bypasses cache)
 	// -o export: Prints KEY=value format which is easy to parse, though here we just check exit codes mostly.
@@ -90,11 +98,14 @@ func Status(disk *ghw.Disk) (DeviceStatus, error) {
 
 			// blkid returns exit code 2 if no signature is found (Garbage/Empty)
 			if exitCode == 2 {
+				Log.WithField("disk", disk.Name).Debug("No known signatures found on disk")
 				return DeviceStatus{HasSignature: false, Type: "Unknown/Garbage", Details: "No known signatures found"}, nil
 			}
 		}
 		// Real IO error or permission error (requires root)
-		return DeviceStatus{}, fmt.Errorf("failed to probe device: %v, output: %s", err, outputStr)
+		err = fmt.Errorf("failed to probe device: %v, output: %s", err, outputStr)
+		Log.WithError(err).Error("Device probe failed")
+		return DeviceStatus{}, err
 	}
 
 	// Parsing the output to find what it is
@@ -127,8 +138,10 @@ func parseBlkidValue(output, key string) string {
 const blockSize = 1 << 20 // 1MiB
 
 func readFirstMiB(disk *ghw.Disk) ([]byte, error) {
+	Log.WithField("disk", disk.Name).Debug("Reading first 1MiB from disk")
 	f, err := os.Open("/dev/" + disk.Name)
 	if err != nil {
+		Log.WithError(err).Error("Failed to open disk for reading")
 		return nil, err
 	}
 	defer f.Close()
@@ -138,6 +151,7 @@ func readFirstMiB(disk *ghw.Disk) ([]byte, error) {
 	for total < blockSize {
 		n, err := f.Read(buf[total:])
 		if err != nil {
+			Log.WithError(err).Error("Failed to read from disk")
 			return nil, err
 		}
 		total += n
@@ -147,11 +161,15 @@ func readFirstMiB(disk *ghw.Disk) ([]byte, error) {
 
 func writeFirstMiB(disk *ghw.Disk, data []byte) error {
 	if len(data) != blockSize {
-		return fmt.Errorf("data must be 1MiB")
+		err := fmt.Errorf("data must be 1MiB")
+		Log.Error(err)
+		return err
 	}
 
+	Log.WithField("disk", disk.Name).Debug("Writing first 1MiB to disk")
 	f, err := os.OpenFile("/dev/"+disk.Name, os.O_WRONLY, 0)
 	if err != nil {
+		Log.WithError(err).Error("Failed to open disk for writing")
 		return err
 	}
 	defer f.Close()
@@ -160,12 +178,15 @@ func writeFirstMiB(disk *ghw.Disk, data []byte) error {
 	for written < len(data) {
 		n, err := f.Write(data[written:])
 		if err != nil {
+			Log.WithError(err).Error("Failed to write to disk")
 			return err
 		}
 		written += n
 	}
 	if written != len(data) {
-		return fmt.Errorf("wrote %d bytes, expected %d", written, len(data))
+		err := fmt.Errorf("wrote %d bytes, expected %d", written, len(data))
+		Log.Error(err)
+		return err
 	}
 	return nil
 }

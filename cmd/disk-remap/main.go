@@ -140,15 +140,20 @@ func printDiskWithPartitions(disk *ghw.Disk) {
 }
 
 func main() {
+	var logLevel string
 	var rootCmd = &cobra.Command{
 		Use: "disk-remap",
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			diskremap.InitLog(logLevel)
+
 			if !diskremap.IsRoot() {
 				return fmt.Errorf("this command must be run as root")
 			}
 			return diskremap.CheckDependencies()
 		},
 	}
+
+	rootCmd.PersistentFlags().StringVar(&logLevel, "log-level", "warning", "Log level (debug, info, warning, error)")
 
 	var lockCmd = &cobra.Command{
 		Use:          "lock",
