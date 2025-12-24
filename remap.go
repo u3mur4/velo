@@ -77,6 +77,21 @@ func Create(disk *ghw.Disk) error {
 		return fmt.Errorf("kpartx failed: %v, output: %s", err, string(output))
 	}
 
+	// 5. Make devices visible in Nautilus/File Manager
+	// We create a udev rule to tell udisks NOT to ignore our virtual devices.
+	// Using zz- prefix to ensure it runs after default system rules (like 99-z-dm-mpath-late.rules)
+	udevRule := fmt.Sprintf(`SUBSYSTEM=="block", KERNEL=="dm-*", ENV{DM_NAME}=="%s*", ENV{UDISKS_IGNORE}:="0", ENV{UDISKS_PRESENTATION_HIDE}:="0", ENV{UDISKS_SYSTEM}:="0", ENV{UDISKS_AUTO}:="1"`, virtualName)
+	rulePath := fmt.Sprintf("/etc/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name)
+	if err := os.WriteFile(rulePath, []byte(udevRule), 0644); err != nil {
+		fmt.Printf("Warning: failed to create udev rule for visibility: %v\n", err)
+	} else {
+		// Reload rules and trigger change
+		_ = exec.Command("udevadm", "control", "--reload-rules").Run()
+		_ = exec.Command("udevadm", "trigger", "--action=change", "--sysname-match="+virtualName+"*").Run()
+		// Also trigger for the mapper device itself if the match above was too specific
+		_ = exec.Command("udevadm", "trigger", "--action=change", fmt.Sprintf("/dev/mapper/%s", virtualName)).Run()
+	}
+
 	success = true
 	return nil
 }
@@ -84,6 +99,10 @@ func Create(disk *ghw.Disk) error {
 func Remove(disk *ghw.Disk) error {
 	virtualName := fmt.Sprintf("%s_virtual", disk.Name)
 	mapperPath := fmt.Sprintf("/dev/mapper/%s", virtualName)
+
+	// 0. Remove udev rules
+	rulePath := fmt.Sprintf("/etc/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name)
+	_ = os.Remove(rulePath)
 
 	// 1. Remove partition mappings via kpartx
 	// kpartx -d /dev/mapper/sda_virtual
