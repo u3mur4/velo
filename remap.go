@@ -81,9 +81,16 @@ func Create(disk *ghw.Disk) error {
 	// We create a udev rule to tell udisks NOT to ignore our virtual devices.
 	// Using zz- prefix to ensure it runs after default system rules (like 99-z-dm-mpath-late.rules)
 	udevRule := fmt.Sprintf(`SUBSYSTEM=="block", KERNEL=="dm-*", ENV{DM_NAME}=="%s*", ENV{UDISKS_IGNORE}:="0", ENV{UDISKS_PRESENTATION_HIDE}:="0", ENV{UDISKS_SYSTEM}:="0", ENV{UDISKS_AUTO}:="1"`, virtualName)
-	rulePath := fmt.Sprintf("/etc/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name)
+	rulesDir := "/run/udev/rules.d"
+	rulePath := fmt.Sprintf("%s/99-zz-disk-remap-%s.rules", rulesDir, disk.Name)
+
+	// Ensure /run/udev/rules.d exists
+	if err := os.MkdirAll(rulesDir, 0755); err != nil {
+		fmt.Printf("Warning: failed to create udev rules directory %s: %v\n", rulesDir, err)
+	}
+
 	if err := os.WriteFile(rulePath, []byte(udevRule), 0644); err != nil {
-		fmt.Printf("Warning: failed to create udev rule for visibility: %v\n", err)
+		fmt.Printf("Warning: failed to create udev rule for visibility at %s: %v\n", rulePath, err)
 	} else {
 		// Reload rules and trigger change
 		_ = exec.Command("udevadm", "control", "--reload-rules").Run()
@@ -100,8 +107,8 @@ func Remove(disk *ghw.Disk) error {
 	virtualName := fmt.Sprintf("%s_virtual", disk.Name)
 	mapperPath := fmt.Sprintf("/dev/mapper/%s", virtualName)
 
-	// 0. Remove udev rules
-	rulePath := fmt.Sprintf("/etc/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name)
+	// 0. Remove udev rules from volatile storage
+	rulePath := fmt.Sprintf("/run/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name)
 	_ = os.Remove(rulePath)
 
 	// 1. Remove partition mappings via kpartx
