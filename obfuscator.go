@@ -61,12 +61,20 @@ func xorWithIndex(data []byte) []byte {
 
 func Lock(disk *ghw.Disk, algo, password string) error {
 	Log.WithField("disk", disk.Name).Info("Locking disk")
-	return toggle(disk, algo, password, false)
+	data, err := prepareHeader(disk, algo, password, false)
+	if err != nil {
+		return err
+	}
+	return writeFirstMiB(disk, data)
 }
 
 func Unlock(disk *ghw.Disk, algo, password string) error {
 	Log.WithField("disk", disk.Name).Info("Unlocking disk")
-	return toggle(disk, algo, password, true)
+	data, err := prepareHeader(disk, algo, password, true)
+	if err != nil {
+		return err
+	}
+	return writeFirstMiB(disk, data)
 }
 
 // Toogle toggles the obfuscation state of the disk. It automatically detects
@@ -78,64 +86,65 @@ func Toogle(disk *ghw.Disk, algo, password string) error {
 		return err
 	}
 
-	return toggle(disk, algo, password, !status.HasSignature)
-}
-
-func toggle(disk *ghw.Disk, algo, password string, expectSignature bool) error {
-	// Pre-transformation sanity check: verify current state
-	status, err := Status(disk)
+	data, err := prepareHeader(disk, algo, password, !status.HasSignature)
 	if err != nil {
 		return err
 	}
-	if status.HasSignature == expectSignature {
+	return writeFirstMiB(disk, data)
+}
+
+// prepareHeader prepares the disk header by reading, transforming, and verifying it.
+// reveal: true if we expect a valid signature after transformation (unlocking/creating).
+// reveal: false if we expect no signature after transformation (locking).
+func prepareHeader(disk *ghw.Disk, algo, password string, reveal bool) ([]byte, error) {
+	// Pre-transformation sanity check: verify current state
+	status, err := Status(disk)
+	if err != nil {
+		return nil, err
+	}
+	if status.HasSignature == reveal {
 		msg := "disk is already unlocked"
-		if !expectSignature {
+		if !reveal {
 			msg = "disk is already locked"
 		}
 		err := errors.New(msg)
 		Log.Error(err)
-		return err
+		return nil, err
 	}
 
 	Log.WithFields(logrus.Fields{
-		"disk":            disk.Name,
-		"expectSignature": expectSignature,
-	}).Debug("Internal toggle state transition")
+		"disk":   disk.Name,
+		"reveal": reveal,
+	}).Debug("Preparing header transformation")
 
 	data, err := readFirstMiB(disk)
 	if err != nil {
-		Log.WithError(err).Error("Failed to read disk header for toggle")
-		return err
+		Log.WithError(err).Error("Failed to read disk header")
+		return nil, err
 	}
 
 	transformedData, err := transform(disk, data, algo, password)
 	if err != nil {
 		Log.WithError(err).Error("Failed to transform data")
-		return err
+		return nil, err
 	}
 
 	// Sanity check: verify the resulting signature
 	hasSig, err := HasSignature(transformedData)
 	if err != nil {
-		Log.WithError(err).Warn("Signature verification failed during toggle")
+		Log.WithError(err).Warn("Signature verification failed")
 	} else {
-		if expectSignature && !hasSig {
+		if reveal && !hasSig {
 			err := fmt.Errorf("sanity check failed: de-obfuscated data does NOT contain a valid signature (wrong password/algo?)")
 			Log.Error(err)
-			return err
+			return nil, err
 		}
-		if !expectSignature && hasSig {
+		if !reveal && hasSig {
 			err := fmt.Errorf("sanity check failed: data STILL contains a valid signature after obfuscation")
 			Log.Error(err)
-			return err
+			return nil, err
 		}
 	}
 
-	err = writeFirstMiB(disk, transformedData)
-	if err != nil {
-		Log.WithError(err).Error("Failed to write transformed header to disk")
-		return err
-	}
-	Log.WithField("disk", disk.Name).Debug("Disk toggle completed")
-	return nil
+	return transformedData, nil
 }

@@ -20,28 +20,9 @@ func Create(disk *ghw.Disk, algo, password string) error {
 	// 0. Ensure a clean slate by trying to remove any existing partial remaps
 	_ = Remove(disk)
 
-	status, err := Status(disk)
+	// Prepare the de-obfuscated header using the shared library logic
+	transformedData, err := prepareHeader(disk, algo, password, true)
 	if err != nil {
-		Log.WithError(err).Error("Failed to check disk status")
-		return err
-	}
-
-	if status.HasSignature {
-		err := fmt.Errorf("disk is unlocked (signature found)")
-		Log.Error(err)
-		return err
-	}
-
-	// Read and de-obfuscate the first 1MiB
-	Log.Debug("Reading first 1MiB for de-obfuscation")
-	data, err := readFirstMiB(disk)
-	if err != nil {
-		Log.WithError(err).Error("Failed to read disk header")
-		return err
-	}
-	transformedData, err := transform(disk, data, algo, password)
-	if err != nil {
-		Log.WithError(err).Error("Failed to de-obfuscate data")
 		return err
 	}
 
@@ -76,7 +57,7 @@ func Create(disk *ghw.Disk, algo, password string) error {
 
 	// 3. Create device-mapper target
 	diskSizeInSectors := disk.SizeBytes / disk.PhysicalBlockSizeBytes
-	dataSizeInSectors := uint64(len(data)) / disk.PhysicalBlockSizeBytes
+	dataSizeInSectors := uint64(len(transformedData)) / disk.PhysicalBlockSizeBytes
 	virtualName := fmt.Sprintf("%s_virtual", disk.Name)
 
 	// <virtual_start> <length> linear <device> <device_offset>
