@@ -11,6 +11,10 @@ import (
 )
 
 func transform(disk *ghw.Disk, data []byte, algo, password string) ([]byte, error) {
+	if (algo == "xor-keyed" || algo == "aes") && password == "" {
+		return nil, fmt.Errorf("password cannot be empty for algorithm %s", algo)
+	}
+
 	metadataSalt := disk.SerialNumber + disk.WWN
 	Log.WithFields(logrus.Fields{
 		"disk": disk.Name,
