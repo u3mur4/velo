@@ -142,7 +142,7 @@ func printDiskWithPartitions(disk *ghw.Disk) {
 func main() {
 	var logLevel string
 	var rootCmd = &cobra.Command{
-		Use: "disk-remap",
+		Use: "drmap",
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			diskremap.InitLog(logLevel)
 
