@@ -1,4 +1,4 @@
-module github.com/u3mur4/disk-remap
+module gitea.morix.site/disk-remap
 
 go 1.23.5
 

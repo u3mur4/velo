@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
+	diskremap "gitea.morix.site/disk-remap"
 	"github.com/jaypipes/ghw"
 	"github.com/spf13/cobra"
-	diskremap "github.com/u3mur4/disk-remap"
 )
 
 func makeSureDisk(disk *ghw.Disk) {
