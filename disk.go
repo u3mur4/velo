@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/jaypipes/ghw"
 )
@@ -82,30 +81,25 @@ type DeviceStatus struct {
 
 func Status(disk *ghw.Disk) (DeviceStatus, error) {
 	Log.WithField("disk", disk.Name).Debug("Probing device status")
-	// Command: blkid -p <device>
-	// -p: Low-level probing (bypasses cache)
-	// -o export: Prints KEY=value format which is easy to parse, though here we just check exit codes mostly.
-	cmd := exec.Command("blkid", "-p", "-o", "export", fmt.Sprintf("/dev/%s", disk.Name))
+	return runBlkid(fmt.Sprintf("/dev/%s", disk.Name))
+}
 
+func runBlkid(path string) (DeviceStatus, error) {
+	cmd := exec.Command("blkid", "-p", "-o", "export", path)
 	output, err := cmd.CombinedOutput()
 	outputStr := string(output)
 
 	if err != nil {
-		// Check if the error is an exit code
 		if exitError, ok := err.(*exec.ExitError); ok {
-			ws := exitError.Sys().(syscall.WaitStatus)
-			exitCode := ws.ExitStatus()
-
-			// blkid returns exit code 2 if no signature is found (Garbage/Empty)
-			if exitCode == 2 {
-				Log.WithField("disk", disk.Name).Debug("No known signatures found on disk")
-				return DeviceStatus{HasSignature: false, Type: "Unknown/Garbage", Details: "No known signatures found"}, nil
+			if exitError.ExitCode() == 2 {
+				return DeviceStatus{
+					HasSignature: false,
+					Type:         "Unknown/Garbage",
+					Details:      "No known signatures found",
+				}, nil
 			}
 		}
-		// Real IO error or permission error (requires root)
-		err = fmt.Errorf("failed to probe device: %v, output: %s", err, outputStr)
-		Log.WithError(err).Error("Device probe failed")
-		return DeviceStatus{}, err
+		return DeviceStatus{}, fmt.Errorf("blkid failed: %w, output: %s", err, outputStr)
 	}
 
 	// Parsing the output to find what it is
@@ -154,18 +148,11 @@ func HasSignature(data []byte) (bool, error) {
 		return false, err
 	}
 
-	cmd := exec.Command("blkid", "-p", "-o", "export", tmpFile.Name())
-	err = cmd.Run()
+	status, err := runBlkid(tmpFile.Name())
 	if err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
-			if exitError.ExitCode() == 2 {
-				return false, nil
-			}
-		}
 		return false, err
 	}
-
-	return true, nil
+	return status.HasSignature, nil
 }
 
 func readFirstMiB(disk *ghw.Disk) ([]byte, error) {
