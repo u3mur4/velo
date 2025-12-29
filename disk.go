@@ -137,6 +137,37 @@ func parseBlkidValue(output, key string) string {
 
 const blockSize = 1 << 20 // 1MiB
 
+func HasSignature(data []byte) (bool, error) {
+	if len(data) == 0 {
+		return false, nil
+	}
+
+	// Create a temporary file in shm to check signature
+	tmpFile, err := os.CreateTemp("/dev/shm", "drmap-verify-*.tmp")
+	if err != nil {
+		return false, err
+	}
+	defer os.Remove(tmpFile.Name())
+	defer tmpFile.Close()
+
+	if _, err := tmpFile.Write(data); err != nil {
+		return false, err
+	}
+
+	cmd := exec.Command("blkid", "-p", "-o", "export", tmpFile.Name())
+	err = cmd.Run()
+	if err != nil {
+		if exitError, ok := err.(*exec.ExitError); ok {
+			if exitError.ExitCode() == 2 {
+				return false, nil
+			}
+		}
+		return false, err
+	}
+
+	return true, nil
+}
+
 func readFirstMiB(disk *ghw.Disk) ([]byte, error) {
 	Log.WithField("disk", disk.Name).Debug("Reading first 1MiB from disk")
 	f, err := os.Open("/dev/" + disk.Name)

@@ -4,6 +4,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 
 	"github.com/jaypipes/ghw"
@@ -60,40 +61,47 @@ func xorWithIndex(data []byte) []byte {
 
 func Lock(disk *ghw.Disk, algo, password string) error {
 	Log.WithField("disk", disk.Name).Info("Locking disk")
-	status, err := Status(disk)
-	if err != nil {
-		Log.WithError(err).Error("Failed to check disk status for lock")
-		return err
-	}
-
-	if !status.HasSignature {
-		err := fmt.Errorf("disk is already locked")
-		Log.Error(err)
-		return err
-	}
-
-	return Toogle(disk, algo, password)
+	return toggle(disk, algo, password, false)
 }
 
 func Unlock(disk *ghw.Disk, algo, password string) error {
 	Log.WithField("disk", disk.Name).Info("Unlocking disk")
+	return toggle(disk, algo, password, true)
+}
+
+// Toogle toggles the obfuscation state of the disk. It automatically detects
+// the current state and expects the opposite state after transformation.
+func Toogle(disk *ghw.Disk, algo, password string) error {
+	Log.WithField("disk", disk.Name).Debug("Public Toogle called")
 	status, err := Status(disk)
 	if err != nil {
-		Log.WithError(err).Error("Failed to check disk status for unlock")
 		return err
 	}
 
-	if status.HasSignature {
-		err := fmt.Errorf("disk is already unlocked")
+	return toggle(disk, algo, password, !status.HasSignature)
+}
+
+func toggle(disk *ghw.Disk, algo, password string, expectSignature bool) error {
+	// Pre-transformation sanity check: verify current state
+	status, err := Status(disk)
+	if err != nil {
+		return err
+	}
+	if status.HasSignature == expectSignature {
+		msg := "disk is already unlocked"
+		if !expectSignature {
+			msg = "disk is already locked"
+		}
+		err := errors.New(msg)
 		Log.Error(err)
 		return err
 	}
 
-	return Toogle(disk, algo, password)
-}
+	Log.WithFields(logrus.Fields{
+		"disk":            disk.Name,
+		"expectSignature": expectSignature,
+	}).Debug("Internal toggle state transition")
 
-func Toogle(disk *ghw.Disk, algo, password string) error {
-	Log.WithField("disk", disk.Name).Debug("Toggling obfuscation state")
 	data, err := readFirstMiB(disk)
 	if err != nil {
 		Log.WithError(err).Error("Failed to read disk header for toggle")
@@ -104,6 +112,23 @@ func Toogle(disk *ghw.Disk, algo, password string) error {
 	if err != nil {
 		Log.WithError(err).Error("Failed to transform data")
 		return err
+	}
+
+	// Sanity check: verify the resulting signature
+	hasSig, err := HasSignature(transformedData)
+	if err != nil {
+		Log.WithError(err).Warn("Signature verification failed during toggle")
+	} else {
+		if expectSignature && !hasSig {
+			err := fmt.Errorf("sanity check failed: de-obfuscated data does NOT contain a valid signature (wrong password/algo?)")
+			Log.Error(err)
+			return err
+		}
+		if !expectSignature && hasSig {
+			err := fmt.Errorf("sanity check failed: data STILL contains a valid signature after obfuscation")
+			Log.Error(err)
+			return err
+		}
 	}
 
 	err = writeFirstMiB(disk, transformedData)
