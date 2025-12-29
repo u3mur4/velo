@@ -24,7 +24,11 @@ func transform(disk *ghw.Disk, data []byte, algo, password string) ([]byte, erro
 
 	switch algo {
 	case "xor-static":
-		return xorWithIndex(data), nil
+		out := make([]byte, len(data))
+		for i, b := range data {
+			out[i] = b ^ uint8(0x22+i)
+		}
+		return out, nil
 	case "xor-keyed":
 		key := sha256.Sum256([]byte(password + metadataSalt))
 		out := make([]byte, len(data))
@@ -48,15 +52,6 @@ func transform(disk *ghw.Disk, data []byte, algo, password string) ([]byte, erro
 	default:
 		return nil, fmt.Errorf("unsupported algorithm: %s", algo)
 	}
-}
-
-func xorWithIndex(data []byte) []byte {
-	out := make([]byte, len(data))
-	copy(out, data)
-	for i, b := range out {
-		out[i] = b ^ uint8(0x22+i)
-	}
-	return out
 }
 
 func Lock(disk *ghw.Disk, algo, password string) error {
