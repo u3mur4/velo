@@ -1,0 +1,103 @@
+# drmap (disk-remap)
+
+`drmap` is a powerful system tool designed to obfuscate and de-obfuscate disk headers (the first 1MiB). It allows you to "lock" disks by scrambling their partition tables and filesystem signatures, rendering them unreadable by standard tools, and "unlock" them securely when needed.
+
+It also supports creating **virtual remapped devices**, allowing you to access your data through a decrypted in-memory header while the physical disk remains obfuscated on the hardware.
+
+## Features
+
+- **Hardware Obfuscation**: Scrambles the first 1MiB of the disk in-place.
+- **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/` without modifying the physical hardware state.
+- **Enhanced Security**: 
+    - Support for **AES-256-CTR** and Keyed XOR algorithms.
+    - Password-protected encryption.
+    - **Zero-storage salt**: Uses disk metadata (Serial Number, WWN) as a unique salt for every disk.
+- **Smart Partitioning**: Automatically handles partition mappings for virtual devices using `kpartx`.
+- **File Manager Integration**: Dynamically generates `udev` rules to make virtual disks visible in Nautilus and other file managers.
+- **Safety First**: Performs signature verification (`blkid`) before writing de-obfuscated data back to hardware.
+
+## Installation
+
+### Prerequisites
+
+The following tools must be installed on your Linux system:
+- `root` privileges
+- `blkid`
+- `dmsetup`
+- `losetup`
+- `kpartx`
+- `udevadm`
+
+### Building
+
+```bash
+# Clone the repository
+git clone git@gitea.morix.site:hunser92/disk-remap.git
+cd disk-remap
+
+# Standard build
+make build
+
+# Optimized release build (requires UPX for compression)
+make release
+```
+
+The resulting binary will be named `drmap`.
+
+## Usage
+
+**Note: All commands must be run as root.**
+
+### Listing Disks
+List all disks and partitions in a tree format:
+```bash
+sudo ./drmap ls
+```
+
+### Locking and Unlocking
+Obfuscate a disk using AES encryption:
+```bash
+# Lock a disk
+sudo ./drmap lock --name sdb --algo aes --password "your-secret"
+
+# Unlock a disk
+sudo ./drmap unlock --name sdb --algo aes --password "your-secret"
+```
+
+### Virtual Access
+Access a locked disk without modifying the hardware header:
+```bash
+# Create a virtual device
+sudo ./drmap create --name sdb --algo aes --password "your-secret"
+
+# The device will appear at /dev/mapper/sdb_virtual and its partitions at /dev/mapper/sdb_virtualp1, etc.
+# It will also show up in your File Manager.
+
+# Cleanup
+sudo ./drmap remove --name sdb
+```
+
+## CLI Reference
+
+### Global Flags
+- `--log-level`: Set verbosity (`debug`, `info`, `warning`, `error`).
+
+### Command Specific Flags
+These flags are available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
+
+| Flag | Shorthand | Description |
+|------|-----------|-------------|
+| `--name` | | Filter by disk name (e.g., sda) |
+| `--serial` | | Filter by disk serial number |
+| `--wwn` | | Filter by World Wide Name |
+| `--model`| | Filter by model name |
+| `--password`| `-p` | Security password for encryption |
+| `--algo` | | Algorithm (`aes`, `xor-keyed`, `xor-static`) |
+| `--skip-confirm`| | Skip the confirmation prompt |
+
+## Security Note
+
+`drmap` does **not** store your passwords or keys. If you lock a disk with a password, you **must** provide the same password and algorithm to unlock or create a virtual mapping. Data recovered with the wrong password will fail signature verification and will not be written back to disk, protecting you from corruption.
+
+## License
+MIT
