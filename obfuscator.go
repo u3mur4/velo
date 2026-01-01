@@ -87,8 +87,8 @@ func Unlock(disk *ghw.Disk, password string) error {
 	return WriteRegion(disk, tailOffset, tailData)
 }
 
-// Toogle toggles the obfuscation state of the disk.
-func Toogle(disk *ghw.Disk, password string) error {
+// Toggle toggles the obfuscation state of the disk.
+func Toggle(disk *ghw.Disk, password string) error {
 	status, err := Status(disk)
 	if err != nil {
 		return err

@@ -202,7 +202,7 @@ func main() {
 		},
 	}
 
-	var toogleCmd = &cobra.Command{
+	var toggleCmd = &cobra.Command{
 		Use:   "toggle",
 		Short: "Toggle lock/unlock state of the specified disk",
 		Run: func(cmd *cobra.Command, args []string) {
@@ -217,7 +217,7 @@ func main() {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Toogle(disk, password)
+			err = diskremap.Toggle(disk, password)
 			exitIfError(err)
 		},
 	}
@@ -294,7 +294,7 @@ func main() {
 
 	rootCmd.AddCommand(lockCmd)
 	rootCmd.AddCommand(unlockCmd)
-	rootCmd.AddCommand(toogleCmd)
+	rootCmd.AddCommand(toggleCmd)
 
 	rootCmd.AddCommand(lsCmd)
 
@@ -302,7 +302,7 @@ func main() {
 	rootCmd.AddCommand(removeCmd)
 
 	// Add flags for disk selection to lock, unlock, and toggle commands
-	for _, cmd := range []*cobra.Command{lockCmd, unlockCmd, toogleCmd, createCmd, removeCmd} {
+	for _, cmd := range []*cobra.Command{lockCmd, unlockCmd, toggleCmd, createCmd, removeCmd} {
 		cmd.Flags().String("name", "", "Disk name (e.g., sda, sdb)")
 		cmd.Flags().String("wwn", "", "Disk WWN (World Wide Name)")
 		cmd.Flags().String("serial", "", "Disk serial number")

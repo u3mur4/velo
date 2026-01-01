@@ -1,151 +1,131 @@
 # drmap (disk-remap)
 
-`drmap` is a powerful system tool designed to obfuscate and de-obfuscate disk headers. It allows you to "lock" disks by scrambling their partition tables and filesystem signatures (covering up to 4MiB), rendering them unreadable by standard tools, and "unlock" them securely when needed.
-
-It also supports creating **virtual remapped devices**, allowing you to access your data through a decrypted in-memory header while the physical disk remains obfuscated on the hardware.
+A system tool for obfuscating and de-obfuscating disk headers using AES-256-CTR encryption. It renders disks unreadable by standard tools while allowing secure access through virtual device remapping.
 
 ## Features
 
-- **Hardware Obfuscation**: Scrambles the first 4MiB of the disk in-place.
-- **Stealth Protection**: Automatically obfuscates the end of the disk (last 128KiB) to destroy Secondary GPT backups, ensuring "total deniability".
-- **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/` without modifying the physical hardware state.
-- **Enhanced Security**: 
-    - Forced **AES-256-CTR** encryption.
-    - Secure password handling with hidden stdin entry.
-    - **Zero-storage salt**: Uses disk metadata (Serial Number, WWN) as a unique salt for every disk.
-- **Smart Partitioning**: Automatically handles partition mappings for virtual devices using `kpartx`.
-- **File Manager Integration**: Dynamically generates `udev` rules to make virtual disks visible in Nautilus and other file managers.
-- **Safety First**: Performs signature verification (`blkid`) before writing de-obfuscated data back to hardware.
+- **Hardware Obfuscation**: Encrypts the first 4MiB and last 128KiB of the disk in-place
+- **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/` without modifying the physical disk
+- **AES-256-CTR Encryption**: With zero-storage salt derived from disk metadata (Serial Number + WWN)
+- **Forensic Safety**: Enforces strict policies to ensure "Total Deniability"
+- **File Manager Integration**: Dynamically generates udev rules for visibility in Nautilus and other file managers
 
 ## Installation
 
 ### Prerequisites
 
-The following tools must be installed on your Linux system:
-- `root` privileges
+Requires root privileges and the following tools:
 - `blkid`
 - `dmsetup`
-- `losetup`
 - `kpartx`
+- `losetup`
 - `udevadm`
 
 ### Building
 
 ```bash
-# Clone the repository
 git clone git@gitea.morix.site:hunser92/disk-remap.git
 cd disk-remap
 
-# Standard build
-make build
-
-# Optimized release build (requires UPX for compression)
-make release
+make build          # Standard build
+make release        # Optimized build (requires UPX)
 ```
-
-The resulting binary will be named `drmap`.
 
 ## Usage
 
-**Note: All commands must be run as root.**
+All commands require root privileges.
 
-### Listing Disks
-List all disks and partitions in a tree format:
+### Commands
+
+| Command | Description |
+|---------|-------------|
+| `ls` | List all disks and partitions in a tree format |
+| `lock` | Obfuscate a disk (encrypt headers) |
+| `unlock` | De-obfuscate a disk (decrypt headers) |
+| `toggle` | Toggle between locked/unlocked state based on current signature |
+| `create` | Create a virtual device with de-obfuscated headers in RAM |
+| `remove` | Remove a virtual device |
+
+### Examples
+
 ```bash
+# List all disks
 sudo ./drmap ls
-```
 
-### Locking and Unlocking
-Obfuscate a disk using AES encryption:
-```bash
-# Lock a disk (will prompt for password securely)
+# Lock a disk (prompts for password securely)
 sudo ./drmap lock --name sdb
 
-# Unlock a disk (providing password via flag - less secure)
+# Unlock a disk
 sudo ./drmap unlock --name sdb --password "your-secret"
-```
 
-### Virtual Access
-Access a locked disk without modifying the hardware header:
-```bash
-# Create a virtual device
+# Create a virtual device (appears at /dev/mapper/sdb_virtual)
 sudo ./drmap create --name sdb
 
-# The device will appear at /dev/mapper/sdb_virtual and its partitions at /dev/mapper/sdb_virtualp1, etc.
-# It will also show up in your File Manager.
-
-# Cleanup
+# Remove the virtual device
 sudo ./drmap remove --name sdb
 ```
 
 ## CLI Reference
 
 ### Global Flags
-- `--log-level`: Set verbosity (`debug`, `info`, `warning`, `error`).
 
-### Command Specific Flags
-These flags are available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--log-level` | `warning` | Set verbosity (`debug`, `info`, `warning`, `error`) |
 
-> [!NOTE]
-> While you can identify disks by `--name` (e.g., `sdb`), this identifier is volatile and can change after a reboot or hardware change. For persistent and precise selection, we recommend using `--wwn` or `--serial`.
+### Disk Selection Flags
+
+Available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
 
 | Flag | Shorthand | Description |
 |------|-----------|-------------|
-| `--name` | | Filter by disk name (e.g., sda) |
-| `--serial` | | Filter by disk serial number (persistent) |
-| `--wwn` | | Filter by World Wide Name (persistent) |
-| `--password`| `-p` | Security password (prompts if missing) |
-| `--skip-confirm`| | Skip the confirmation prompt |
+| `--name` | | Disk name (e.g., `sda`). Volatile—may change after reboot |
+| `--serial` | | Disk serial number (persistent identifier) |
+| `--wwn` | | World Wide Name (persistent identifier) |
+| `--password` | `-p` | Encryption password. Prompts if not provided |
+| `--skip-confirm` | | Skip the confirmation prompt |
+
+> [!TIP]
+> Use `--serial` or `--wwn` instead of `--name` for scripts and automation, as disk names can change after reboots or hardware changes.
 
 ## Security & Forensic Deniability
 
-`drmap` does **not** store your passwords or keys. If you lock a disk with a password, you **must** provide the exact same password to unlock or create a virtual mapping. Data recovered with the wrong password will fail signature verification and will not be written back to disk, protecting you from corruption.
+- **No password storage**: You must provide the exact same password used during locking to unlock or create virtual mappings
+- **Signature verification**: Wrong passwords fail signature checks, preventing data corruption
+- **Masked regions**:
+  - **Header (4MiB)**: Hides LUKS2 header and metadata
+  - **Tail (128KiB)**: Destroys "Ghost GPT" remnants from previous partition tables
 
-### Total Deniability Requirements
+### Strict Forensic Safety Policy
 
 > [!IMPORTANT]
-> To achieve "Total Deniability" (making the disk indistinguishable from a secure wipe), `drmap` enforces a strict **"Raw-Only"** policy.
+> `drmap` enforces a "Raw-Only" policy for total deniability. The resulting disk appears identical to a securely wiped drive.
 
-- **Supported Targets**:
-    - **Raw LUKS2 Disks**: Disks formatted with LUKS2 directly (no partition table).
-    - **Fresh/Wiped Disks**: Disks containing no identifiable signatures.
-- **Blocked Targets**:
-    - **Partitioned Disks (GPT/MBR)**: Even if they contain LUKS partitions, the primary/secondary tables and partition offsets leak metadata.
-    - **Regular Filesystems (Ext4, NTFS, etc.)**: These leak backup metadata (superblocks) in the middle of the disk that `drmap` cannot hide.
+**Allowed targets:**
+- Raw LUKS2 disks (no partition table)
+- Disks with no identifiable signatures (wiped/empty)
 
-If you try to lock an unsafe target, `drmap` will block the operation and warn you about the metadata risk.
+**Blocked targets:**
+- Partitioned disks (GPT/MBR) — partition tables leak metadata
+- Regular filesystems (ext4, NTFS, etc.) — backup superblocks exist mid-disk
 
-### How to Create a Compatible Device
+### Creating a Compatible Device
 
-To create a forensically safe disk that `drmap` can lock, follow these steps:
+```bash
+# 1. Wipe the disk (recommended)
+sudo dd if=/dev/urandom of=/dev/sdb bs=1M status=progress
 
-1. **Wipe the target disk** (Optional but recommended):
-   ```bash
-   sudo dd if=/dev/urandom of=/dev/sdb bs=1M status=progress
-   ```
+# 2. Create a raw LUKS2 container (whole device, not a partition)
+sudo cryptsetup luksFormat --type luks2 /dev/sdb
 
-2. **Create a Raw LUKS2 container**:
-   ```bash
-   # Format the WHOLE device, not a partition (sdb, not sdb1)
-   sudo cryptsetup luksFormat --type luks2 /dev/sdb
-   ```
+# 3. Verify
+sudo blkid /dev/sdb
+# Output: /dev/sdb: TYPE="crypto_LUKS" ...
 
-3. **Verify the signature**:
-   ```bash
-   sudo blkid /dev/sdb
-   # Should show: /dev/sdb: TYPE="crypto_LUKS" ...
-   ```
-
-You can now use `sudo ./drmap lock --name sdb` to obfuscate it.
-
-### Forensic Protection
-
-By default, `drmap` masks the first **4MiB** and the **last 128KiB** of the disk using AES-256-CTR.
-
-- **Header Masking (4MiB)**: Removes the primary LUKS2 header and metadata area.
-- **Tail Masking (128KiB)**: To ensure "Total Deniability", we mask the end of the disk even on Raw-Only devices. This prevents **"Ghost GPT"** leaks—remnants of a partition table that might have existed on the disk *before* it was formatted as LUKS2. 
-
-The resulting disk state is statistically identical to a drive that has undergone a random secure wipe.
+# 4. Lock it
+sudo ./drmap lock --name sdb
+```
 
 ## License
+
 MIT
