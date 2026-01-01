@@ -72,6 +72,36 @@ type DeviceStatus struct {
 	Details      string
 }
 
+// CheckForensicSafety verifies if a disk is safe for "Total Deniability" locking.
+// It only allows raw LUKS2 devices or devices with no known signatures.
+// Partitioned disks and regular filesystems are blocked to prevent metadata leakage.
+func CheckForensicSafety(disk *ghw.Disk) error {
+	status, err := Status(disk)
+	if err != nil {
+		return err
+	}
+
+	// 1. Block Partition Tables (GPT/MBR)
+	if strings.Contains(status.Details, "PTTYPE=") {
+		ptype := parseBlkidValue(status.Details, "PTTYPE")
+		return fmt.Errorf("forensic risk: partition table detected (%s). locking partitioned disks leaks metadata and partition offsets", ptype)
+	}
+
+	// 2. Block regular filesystems
+	if status.HasSignature {
+		if status.Type != "crypto_LUKS" {
+			return fmt.Errorf("forensic risk: unencrypted filesystem or signature detected (%s). filesystems leak backup metadata (superblocks) in the middle of the disk", status.Type)
+		}
+	}
+
+	// 3. Secondary check: ensure ghw doesn't see partitions either
+	if len(disk.Partitions) > 0 {
+		return fmt.Errorf("forensic risk: device has %d active partitions. only raw (non-partitioned) devices are forensically safe", len(disk.Partitions))
+	}
+
+	return nil
+}
+
 func Status(disk *ghw.Disk) (DeviceStatus, error) {
 	Log.WithField("disk", disk.Name).Debug("Probing device status")
 	return runBlkid(fmt.Sprintf("/dev/%s", disk.Name))

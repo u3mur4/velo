@@ -101,8 +101,51 @@ These flags are available for `lock`, `unlock`, `toggle`, `create`, and `remove`
 
 `drmap` does **not** store your passwords or keys. If you lock a disk with a password, you **must** provide the exact same password to unlock or create a virtual mapping. Data recovered with the wrong password will fail signature verification and will not be written back to disk, protecting you from corruption.
 
+### Total Deniability Requirements
+
+> [!IMPORTANT]
+> To achieve "Total Deniability" (making the disk indistinguishable from a secure wipe), `drmap` enforces a strict **"Raw-Only"** policy.
+
+- **Supported Targets**:
+    - **Raw LUKS2 Disks**: Disks formatted with LUKS2 directly (no partition table).
+    - **Fresh/Wiped Disks**: Disks containing no identifiable signatures.
+- **Blocked Targets**:
+    - **Partitioned Disks (GPT/MBR)**: Even if they contain LUKS partitions, the primary/secondary tables and partition offsets leak metadata.
+    - **Regular Filesystems (Ext4, NTFS, etc.)**: These leak backup metadata (superblocks) in the middle of the disk that `drmap` cannot hide.
+
+If you try to lock an unsafe target, `drmap` will block the operation and warn you about the metadata risk.
+
+### How to Create a Compatible Device
+
+To create a forensically safe disk that `drmap` can lock, follow these steps:
+
+1. **Wipe the target disk** (Optional but recommended):
+   ```bash
+   sudo dd if=/dev/urandom of=/dev/sdb bs=1M status=progress
+   ```
+
+2. **Create a Raw LUKS2 container**:
+   ```bash
+   # Format the WHOLE device, not a partition (sdb, not sdb1)
+   sudo cryptsetup luksFormat --type luks2 /dev/sdb
+   ```
+
+3. **Verify the signature**:
+   ```bash
+   sudo blkid /dev/sdb
+   # Should show: /dev/sdb: TYPE="crypto_LUKS" ...
+   ```
+
+You can now use `sudo ./drmap lock --name sdb` to obfuscate it.
+
 ### Forensic Protection
-By default, `drmap` masks the **last 128KiB** of the disk. This is critical for GPT-partitioned disks, which store a backup of the partition table at the end of the drive. Without tail-masking, a forensic investigator could easily prove the existence of hidden partitions. When both the header (4MiB) and tail (128KiB) are masked using AES, the disk state is indistinguishable from a drive that has undergone a generic "secure wipe".
+
+By default, `drmap` masks the first **4MiB** and the **last 128KiB** of the disk using AES-256-CTR.
+
+- **Header Masking (4MiB)**: Removes the primary LUKS2 header and metadata area.
+- **Tail Masking (128KiB)**: To ensure "Total Deniability", we mask the end of the disk even on Raw-Only devices. This prevents **"Ghost GPT"** leaks—remnants of a partition table that might have existed on the disk *before* it was formatted as LUKS2. 
+
+The resulting disk state is statistically identical to a drive that has undergone a random secure wipe.
 
 ## License
 MIT

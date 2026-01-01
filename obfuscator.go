@@ -40,6 +40,12 @@ func Lock(disk *ghw.Disk, password string) error {
 		"disk": disk.Name,
 	}).Info("Locking disk")
 
+	// Strict Forensic Safety Check
+	if err := CheckForensicSafety(disk); err != nil {
+		Log.WithError(err).Error("Locking blocked for forensic safety")
+		return err
+	}
+
 	// 1. Lock Header (4MB)
 	headerData, err := prepareRegion(disk, 0, DefaultHeaderSize, password, false, true)
 	if err != nil {
