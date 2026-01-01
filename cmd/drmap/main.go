@@ -46,12 +46,6 @@ func buildDiskFilterOptions(cmd *cobra.Command) (diskremap.FilterOptions, error)
 	}
 	opts.Name = name
 
-	model, err := cmd.Flags().GetString("model")
-	if err != nil {
-		return opts, err
-	}
-	opts.Model = model
-
 	wwn, err := cmd.Flags().GetString("wwn")
 	if err != nil {
 		return opts, err
@@ -63,12 +57,6 @@ func buildDiskFilterOptions(cmd *cobra.Command) (diskremap.FilterOptions, error)
 		return opts, err
 	}
 	opts.SerialNumber = serialNumber
-
-	sizeBytes, err := cmd.Flags().GetUint64("size")
-	if err != nil {
-		return opts, err
-	}
-	opts.SizeBytes = sizeBytes
 
 	return opts, nil
 }
@@ -316,10 +304,8 @@ func main() {
 	// Add flags for disk selection to lock, unlock, and toggle commands
 	for _, cmd := range []*cobra.Command{lockCmd, unlockCmd, toogleCmd, createCmd, removeCmd} {
 		cmd.Flags().String("name", "", "Disk name (e.g., sda, sdb)")
-		cmd.Flags().String("model", "", "Disk model")
 		cmd.Flags().String("wwn", "", "Disk WWN (World Wide Name)")
 		cmd.Flags().String("serial", "", "Disk serial number")
-		cmd.Flags().Uint64("size", 0, "Disk size in bytes")
 		cmd.Flags().Bool("skip-confirm", false, "Skip confirmation prompt")
 		cmd.Flags().StringP("password", "p", "", "Password for obfuscation")
 	}

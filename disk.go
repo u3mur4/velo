@@ -23,10 +23,8 @@ func All() ([]*ghw.Disk, error) {
 
 type FilterOptions struct {
 	Name         string
-	Model        string
 	WWN          string
 	SerialNumber string
-	SizeBytes    uint64
 }
 
 func Find(opts FilterOptions) (*ghw.Disk, error) {
@@ -42,12 +40,6 @@ func Find(opts FilterOptions) (*ghw.Disk, error) {
 		if opts.Name != "" && disk.Name != opts.Name {
 			continue
 		}
-		if opts.Model != "" && disk.Model != opts.Model {
-			continue
-		}
-		if opts.SizeBytes != 0 && disk.SizeBytes != opts.SizeBytes {
-			continue
-		}
 		if opts.WWN != "" && disk.WWN != opts.WWN {
 			continue
 		}
@@ -58,7 +50,6 @@ func Find(opts FilterOptions) (*ghw.Disk, error) {
 		if !slices.Contains(possibleDisks, disk) {
 			possibleDisks = append(possibleDisks, disk)
 		}
-
 	}
 
 	if len(possibleDisks) == 0 {

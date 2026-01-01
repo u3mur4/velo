@@ -86,12 +86,14 @@ sudo ./drmap remove --name sdb
 ### Command Specific Flags
 These flags are available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
 
+> [!NOTE]
+> While you can identify disks by `--name` (e.g., `sdb`), this identifier is volatile and can change after a reboot or hardware change. For persistent and precise selection, we recommend using `--wwn` or `--serial`.
+
 | Flag | Shorthand | Description |
 |------|-----------|-------------|
 | `--name` | | Filter by disk name (e.g., sda) |
-| `--serial` | | Filter by disk serial number |
-| `--wwn` | | Filter by World Wide Name |
-| `--model`| | Filter by model name |
+| `--serial` | | Filter by disk serial number (persistent) |
+| `--wwn` | | Filter by World Wide Name (persistent) |
 | `--password`| `-p` | Security password (prompts if missing) |
 | `--skip-confirm`| | Skip the confirmation prompt |
 
