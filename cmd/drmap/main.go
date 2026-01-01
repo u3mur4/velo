@@ -3,11 +3,29 @@ package main
 import (
 	"fmt"
 	"os"
+	"syscall"
 
 	diskremap "gitea.morix.site/disk-remap"
 	"github.com/jaypipes/ghw"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
+
+func getPassword(cmd *cobra.Command) (string, error) {
+	password, _ := cmd.Flags().GetString("password")
+	if password != "" {
+		return password, nil
+	}
+
+	fmt.Print("Enter password: ")
+	bytePassword, err := term.ReadPassword(int(syscall.Stdin))
+	fmt.Println() // Add newline after password entry
+	if err != nil {
+		return "", fmt.Errorf("failed to read password: %w", err)
+	}
+
+	return string(bytePassword), nil
+}
 
 func makeSureDisk(disk *ghw.Disk) {
 	fmt.Printf("%v\n", disk)
@@ -163,15 +181,15 @@ func main() {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
 
-			password, _ := cmd.Flags().GetString("password")
-			algo, _ := cmd.Flags().GetString("algo")
+			password, err := getPassword(cmd)
+			exitIfError(err)
 
 			skipConfirm, _ := cmd.Flags().GetBool("skip-confirm")
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Lock(disk, algo, password)
+			err = diskremap.Lock(disk, password)
 			exitIfError(err)
 		},
 	}
@@ -183,15 +201,15 @@ func main() {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
 
-			password, _ := cmd.Flags().GetString("password")
-			algo, _ := cmd.Flags().GetString("algo")
+			password, err := getPassword(cmd)
+			exitIfError(err)
 
 			skipConfirm, _ := cmd.Flags().GetBool("skip-confirm")
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Unlock(disk, algo, password)
+			err = diskremap.Unlock(disk, password)
 			exitIfError(err)
 		},
 	}
@@ -203,15 +221,15 @@ func main() {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
 
-			password, _ := cmd.Flags().GetString("password")
-			algo, _ := cmd.Flags().GetString("algo")
+			password, err := getPassword(cmd)
+			exitIfError(err)
 
 			skipConfirm, _ := cmd.Flags().GetBool("skip-confirm")
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Toogle(disk, algo, password)
+			err = diskremap.Toogle(disk, password)
 			exitIfError(err)
 		},
 	}
@@ -256,15 +274,15 @@ func main() {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
 
-			password, _ := cmd.Flags().GetString("password")
-			algo, _ := cmd.Flags().GetString("algo")
+			password, err := getPassword(cmd)
+			exitIfError(err)
 
 			skipConfirm, _ := cmd.Flags().GetBool("skip-confirm")
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Create(disk, algo, password)
+			err = diskremap.Create(disk, password)
 			exitIfError(err)
 		},
 	}
@@ -304,7 +322,6 @@ func main() {
 		cmd.Flags().Uint64("size", 0, "Disk size in bytes")
 		cmd.Flags().Bool("skip-confirm", false, "Skip confirmation prompt")
 		cmd.Flags().StringP("password", "p", "", "Password for obfuscation")
-		cmd.Flags().String("algo", "xor-static", "Obfuscation algorithm (xor-static, xor-keyed, aes)")
 	}
 
 	if err := rootCmd.Execute(); err != nil {

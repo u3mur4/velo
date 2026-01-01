@@ -10,8 +10,8 @@ It also supports creating **virtual remapped devices**, allowing you to access y
 - **Stealth Protection**: Automatically obfuscates the end of the disk (last 128KiB) to destroy Secondary GPT backups, ensuring "total deniability".
 - **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/` without modifying the physical hardware state.
 - **Enhanced Security**: 
-    - Support for **AES-256-CTR** and Keyed XOR algorithms.
-    - Password-protected encryption.
+    - Forced **AES-256-CTR** encryption.
+    - Secure password handling with hidden stdin entry.
     - **Zero-storage salt**: Uses disk metadata (Serial Number, WWN) as a unique salt for every disk.
 - **Smart Partitioning**: Automatically handles partition mappings for virtual devices using `kpartx`.
 - **File Manager Integration**: Dynamically generates `udev` rules to make virtual disks visible in Nautilus and other file managers.
@@ -58,18 +58,18 @@ sudo ./drmap ls
 ### Locking and Unlocking
 Obfuscate a disk using AES encryption:
 ```bash
-# Lock a disk
-sudo ./drmap lock --name sdb --algo aes --password "your-secret"
+# Lock a disk (will prompt for password securely)
+sudo ./drmap lock --name sdb
 
-# Unlock a disk
-sudo ./drmap unlock --name sdb --algo aes --password "your-secret"
+# Unlock a disk (providing password via flag - less secure)
+sudo ./drmap unlock --name sdb --password "your-secret"
 ```
 
 ### Virtual Access
 Access a locked disk without modifying the hardware header:
 ```bash
 # Create a virtual device
-sudo ./drmap create --name sdb --algo aes --password "your-secret"
+sudo ./drmap create --name sdb
 
 # The device will appear at /dev/mapper/sdb_virtual and its partitions at /dev/mapper/sdb_virtualp1, etc.
 # It will also show up in your File Manager.
@@ -92,15 +92,12 @@ These flags are available for `lock`, `unlock`, `toggle`, `create`, and `remove`
 | `--serial` | | Filter by disk serial number |
 | `--wwn` | | Filter by World Wide Name |
 | `--model`| | Filter by model name |
-| `--password`| `-p` | Security password for encryption |
-| `--algo` | | Algorithm (`aes`, `xor-keyed`, `xor-static`) |
-| `--mask-size`| | Size of the header to mask (default: 4MiB) |
-| `--no-mask-tail`| | Disable masking the end of disk (GPT backup) |
+| `--password`| `-p` | Security password (prompts if missing) |
 | `--skip-confirm`| | Skip the confirmation prompt |
 
 ## Security & Forensic Deniability
 
-`drmap` does **not** store your passwords or keys. If you lock a disk with a password, you **must** provide the same password and algorithm to unlock or create a virtual mapping. Data recovered with the wrong password will fail signature verification and will not be written back to disk, protecting you from corruption.
+`drmap` does **not** store your passwords or keys. If you lock a disk with a password, you **must** provide the exact same password to unlock or create a virtual mapping. Data recovered with the wrong password will fail signature verification and will not be written back to disk, protecting you from corruption.
 
 ### Forensic Protection
 By default, `drmap` masks the **last 128KiB** of the disk. This is critical for GPT-partitioned disks, which store a backup of the partition table at the end of the drive. Without tail-masking, a forensic investigator could easily prove the existence of hidden partitions. When both the header (4MiB) and tail (128KiB) are masked using AES, the disk state is indistinguishable from a drive that has undergone a generic "secure wipe".
