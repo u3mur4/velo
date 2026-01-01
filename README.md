@@ -1,6 +1,8 @@
 # drmap (disk-remap)
 
-A system tool for obfuscating and de-obfuscating disk headers using AES-256-CTR encryption. It renders disks unreadable by standard tools while allowing secure access through virtual device remapping.
+## Why drmap?
+
+LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tools can easily detect encrypted volumes by their headers. `drmap` solves this by obfuscating the encryption signature, making your disk indistinguishable from random noise. Similar to VeraCrypt's hidden volume feature, it provides **plausible deniability**: there's no evidence that encryption exists at all.
 
 ## Features
 
@@ -95,6 +97,10 @@ Available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
 - **Masked regions**:
   - **Header (4MiB)**: Hides LUKS2 header and metadata
   - **Tail (128KiB)**: Destroys "Ghost GPT" remnants from previous partition tables
+- **Memory-only virtual devices**: Decrypted headers are stored in RAM (`/dev/shm`), udev rules in `/run/udev`—everything is lost on reboot with no traces left on disk
+
+> [!TIP]
+> For maximum security, use a **live Linux distro**. This eliminates any risk of RAM contents being written to swap or hibernation files on disk.
 
 ### Strict Forensic Safety Policy
 
@@ -124,6 +130,10 @@ sudo blkid /dev/sdb
 
 # 4. Lock it
 sudo ./drmap lock --name sdb
+
+# 5. Access it via virtual device (physical disk stays locked and unreadable)
+sudo ./drmap create --name sdb
+# Device appears at /dev/mapper/sdb_virtual
 ```
 
 ## License
