@@ -2,12 +2,14 @@ package diskremap
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
 
 	"github.com/jaypipes/ghw"
+	"github.com/sirupsen/logrus"
 )
 
 func All() ([]*ghw.Disk, error) {
@@ -129,7 +131,10 @@ func parseBlkidValue(output, key string) string {
 	return ""
 }
 
-const blockSize = 1 << 20 // 1MiB
+const (
+	DefaultHeaderSize = 4 * 1024 * 1024 // 4 MiB
+	DefaultTailSize   = 128 * 1024      // 128 KiB
+)
 
 func HasSignature(data []byte) (bool, error) {
 	if len(data) == 0 {
@@ -155,21 +160,28 @@ func HasSignature(data []byte) (bool, error) {
 	return status.HasSignature, nil
 }
 
-func readFirstMiB(disk *ghw.Disk) ([]byte, error) {
-	Log.WithField("disk", disk.Name).Debug("Reading first 1MiB from disk")
+func ReadRegion(disk *ghw.Disk, offset int64, size int) ([]byte, error) {
+	Log.WithFields(logrus.Fields{
+		"disk":   disk.Name,
+		"offset": offset,
+		"size":   size,
+	}).Debug("Reading region from disk")
+
 	f, err := os.Open("/dev/" + disk.Name)
 	if err != nil {
-		Log.WithError(err).Error("Failed to open disk for reading")
 		return nil, err
 	}
 	defer f.Close()
 
-	buf := make([]byte, blockSize)
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return nil, err
+	}
+
+	buf := make([]byte, size)
 	total := 0
-	for total < blockSize {
+	for total < size {
 		n, err := f.Read(buf[total:])
 		if err != nil {
-			Log.WithError(err).Error("Failed to read from disk")
 			return nil, err
 		}
 		total += n
@@ -177,34 +189,30 @@ func readFirstMiB(disk *ghw.Disk) ([]byte, error) {
 	return buf, nil
 }
 
-func writeFirstMiB(disk *ghw.Disk, data []byte) error {
-	if len(data) != blockSize {
-		err := fmt.Errorf("data must be 1MiB")
-		Log.Error(err)
-		return err
-	}
+func WriteRegion(disk *ghw.Disk, offset int64, data []byte) error {
+	Log.WithFields(logrus.Fields{
+		"disk":   disk.Name,
+		"offset": offset,
+		"size":   len(data),
+	}).Debug("Writing region to disk")
 
-	Log.WithField("disk", disk.Name).Debug("Writing first 1MiB to disk")
 	f, err := os.OpenFile("/dev/"+disk.Name, os.O_WRONLY, 0)
 	if err != nil {
-		Log.WithError(err).Error("Failed to open disk for writing")
 		return err
 	}
 	defer f.Close()
+
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return err
+	}
 
 	written := 0
 	for written < len(data) {
 		n, err := f.Write(data[written:])
 		if err != nil {
-			Log.WithError(err).Error("Failed to write to disk")
 			return err
 		}
 		written += n
-	}
-	if written != len(data) {
-		err := fmt.Errorf("wrote %d bytes, expected %d", written, len(data))
-		Log.Error(err)
-		return err
 	}
 	return nil
 }

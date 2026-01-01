@@ -17,11 +17,18 @@ func diskToFileName(disk *ghw.Disk) string {
 func Create(disk *ghw.Disk, algo, password string) error {
 	Log.WithField("disk", disk.Name).Info("Starting virtual disk creation")
 
-	// 0. Ensure a clean slate by trying to remove any existing partial remaps
+	// 0. Ensure a clean slate
 	_ = Remove(disk)
 
-	// Prepare the de-obfuscated header using the shared library logic
-	transformedData, err := prepareHeader(disk, algo, password, true)
+	// Prepare de-obfuscated regions
+	headerData, err := prepareRegion(disk, 0, DefaultHeaderSize, algo, password, true, true)
+	if err != nil {
+		return err
+	}
+
+	tailSize := DefaultTailSize
+	tailOffset := int64(disk.SizeBytes) - int64(tailSize)
+	tailData, err := prepareRegion(disk, tailOffset, tailSize, algo, password, true, false)
 	if err != nil {
 		return err
 	}
@@ -30,131 +37,88 @@ func Create(disk *ghw.Disk, algo, password string) error {
 	success := false
 	defer func() {
 		if !success {
-			Log.Warn("Creation failed, initiating rollback")
 			_ = Remove(disk)
 		}
 	}()
 
-	// 1. Write de-obfuscated data to shm
-	filename := diskToFileName(disk)
-	dataFilePath, err := WriteBytesToDevShm(filename, transformedData)
+	// 1. Write headers to shm and attach loop devices
+	headerPath, err := WriteBytesToDevShm(disk.Name+".header", headerData)
 	if err != nil {
-		err = fmt.Errorf("failed to write de-obfuscated data to shm: %w", err)
-		Log.Error(err)
 		return err
 	}
-	Log.WithField("path", dataFilePath).Debug("Wrote de-obfuscated data to shm")
-
-	// 2. Attach loop device
-	Log.Debug("Attaching loop device")
-	loopDevice, err := losetup.Attach(dataFilePath, 0, true)
+	headerLoop, err := losetup.Attach(headerPath, 0, true)
 	if err != nil {
-		err = fmt.Errorf("failed to attach loop device: %w", err)
-		Log.Error(err)
 		return err
 	}
-	Log.WithField("loop", loopDevice.Path()).Debug("Attached loop device")
 
-	// 3. Create device-mapper target
-	diskSizeInSectors := disk.SizeBytes / disk.PhysicalBlockSizeBytes
-	dataSizeInSectors := uint64(len(transformedData)) / disk.PhysicalBlockSizeBytes
+	tailPath, err := WriteBytesToDevShm(disk.Name+".tail", tailData)
+	if err != nil {
+		return err
+	}
+	tailLoop, err := losetup.Attach(tailPath, 0, true)
+	if err != nil {
+		return err
+	}
+
+	// 2. Create device-mapper target (3 segments)
+	// All sizes/offsets in sectors (512 bytes)
+	const sectorSize = 512
+	diskSizeInSectors := disk.SizeBytes / sectorSize
+	headerSectors := uint64(len(headerData)) / sectorSize
+	tailSectors := uint64(len(tailData)) / sectorSize
+	bodySectors := diskSizeInSectors - headerSectors - tailSectors
+
 	virtualName := fmt.Sprintf("%s_virtual", disk.Name)
 
-	// <virtual_start> <length> linear <device> <device_offset>
-	tableFormat := "%d %d linear %s %d"
-	fileTableEntry := fmt.Sprintf(tableFormat, 0, dataSizeInSectors, loopDevice.Path(), 0)
-	diskTableEntry := fmt.Sprintf(tableFormat, dataSizeInSectors, diskSizeInSectors-dataSizeInSectors, fmt.Sprintf("/dev/%s", disk.Name), dataSizeInSectors)
-	table := fmt.Sprintf("%s\n%s", fileTableEntry, diskTableEntry)
+	// Segment 1: Header (RAM)
+	s1 := fmt.Sprintf("0 %d linear %s 0", headerSectors, headerLoop.Path())
+	// Segment 2: Body (Physical)
+	s2 := fmt.Sprintf("%d %d linear /dev/%s %d", headerSectors, bodySectors, disk.Name, headerSectors)
+	// Segment 3: Tail (RAM)
+	s3 := fmt.Sprintf("%d %d linear %s 0", headerSectors+bodySectors, tailSectors, tailLoop.Path())
 
-	Log.WithField("table", table).Debug("Creating DM device")
+	table := fmt.Sprintf("%s\n%s\n%s", s1, s2, s3)
+
 	dmsetupCmd := exec.Command("dmsetup", "create", virtualName, "--table", table)
 	if output, err := dmsetupCmd.CombinedOutput(); err != nil {
-		err = fmt.Errorf("dmsetup create failed: %v, output: %s", err, string(output))
-		Log.Error(err)
-		return err
+		return fmt.Errorf("dmsetup create failed: %v, output: %s", err, string(output))
 	}
 
-	// 4. Create partition mappings
-	Log.Debug("Creating partition mappings via kpartx")
-	kpartxCmd := exec.Command("kpartx", "-av", fmt.Sprintf("/dev/mapper/%s", virtualName))
-	if output, err := kpartxCmd.CombinedOutput(); err != nil {
-		err = fmt.Errorf("kpartx failed: %v, output: %s", err, string(output))
-		Log.Error(err)
-		return err
-	}
+	// 3. Partition mapping and visibility
+	_ = exec.Command("kpartx", "-av", fmt.Sprintf("/dev/mapper/%s", virtualName)).Run()
 
-	// 5. Make devices visible in Nautilus/File Manager
-	Log.Debug("Setting up udev rules for Nautilus visibility")
 	udevRule := fmt.Sprintf(`SUBSYSTEM=="block", KERNEL=="dm-*", ENV{DM_NAME}=="%s*", ENV{UDISKS_IGNORE}:="0", ENV{UDISKS_PRESENTATION_HIDE}:="0", ENV{UDISKS_SYSTEM}:="0", ENV{UDISKS_AUTO}:="1"`, virtualName)
-	rulesDir := "/run/udev/rules.d"
-	rulePath := fmt.Sprintf("%s/99-zz-disk-remap-%s.rules", rulesDir, disk.Name)
-
-	if err := os.MkdirAll(rulesDir, 0755); err != nil {
-		Log.WithError(err).Warnf("Failed to create udev rules directory %s", rulesDir)
-	}
-
-	if err := os.WriteFile(rulePath, []byte(udevRule), 0644); err != nil {
-		Log.WithError(err).Warnf("Failed to create udev rule for visibility at %s", rulePath)
-	} else {
-		Log.Debug("Reloading udev rules and triggering events")
-		_ = exec.Command("udevadm", "control", "--reload-rules").Run()
-		_ = exec.Command("udevadm", "trigger", "--action=change", "--sysname-match="+virtualName+"*").Run()
-		_ = exec.Command("udevadm", "trigger", "--action=change", fmt.Sprintf("/dev/mapper/%s", virtualName)).Run()
-	}
+	rulePath := fmt.Sprintf("/run/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name)
+	_ = os.WriteFile(rulePath, []byte(udevRule), 0644)
+	_ = exec.Command("udevadm", "control", "--reload-rules").Run()
+	_ = exec.Command("udevadm", "trigger", "--action=change", "--sysname-match="+virtualName+"*").Run()
 
 	success = true
-	Log.WithField("disk", disk.Name).Info("Virtual disk successfully created and visible")
 	return nil
 }
 
 func Remove(disk *ghw.Disk) error {
-	Log.WithField("disk", disk.Name).Info("Starting virtual disk removal")
+	Log.WithField("disk", disk.Name).Info("Removing virtual disk")
 	virtualName := fmt.Sprintf("%s_virtual", disk.Name)
 	mapperPath := fmt.Sprintf("/dev/mapper/%s", virtualName)
 
-	// 0. Remove udev rules from volatile storage
-	rulePath := fmt.Sprintf("/run/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name)
-	Log.WithField("path", rulePath).Debug("Removing udev rule")
-	_ = os.Remove(rulePath)
+	_ = os.Remove(fmt.Sprintf("/run/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name))
+	_ = exec.Command("kpartx", "-d", mapperPath).Run()
+	_ = exec.Command("dmsetup", "remove", virtualName).Run()
 
-	// 1. Remove partition mappings via kpartx
-	Log.Debug("Removing partition mappings via kpartx")
-	kcleanupCmd := exec.Command("kpartx", "-d", mapperPath)
-	_ = kcleanupCmd.Run()
-
-	// 2. Remove the virtual device-mapper target
-	Log.Debug("Removing DM device")
-	dmremoveCmd := exec.Command("dmsetup", "remove", virtualName)
-	_ = dmremoveCmd.Run()
-
-	// 3. Detach loop devices associated with the shm file
-	filename := diskToFileName(disk)
-	dataFilePath := "/dev/shm/" + filename
-	Log.WithField("file", dataFilePath).Debug("Detaching associated loop devices")
-
-	findLoopCmd := exec.Command("losetup", "-j", dataFilePath)
-	output, err := findLoopCmd.Output()
-	if err == nil {
-		outputStr := string(output)
-		lines := strings.Split(outputStr, "\n")
-		for _, line := range lines {
-			if line == "" {
-				continue
-			}
-			parts := strings.Split(line, ":")
-			if len(parts) > 0 {
-				loopDevPath := parts[0]
-				Log.WithField("loop", loopDevPath).Debug("Detaching loop device")
-				detachCmd := exec.Command("losetup", "-d", loopDevPath)
-				_ = detachCmd.Run()
+	// Detach loops for both header and tail
+	for _, suffix := range []string{".header", ".tail"} {
+		path := "/dev/shm/" + disk.Name + suffix
+		findLoopCmd := exec.Command("losetup", "-j", path)
+		if output, err := findLoopCmd.Output(); err == nil {
+			for _, line := range strings.Split(string(output), "\n") {
+				if parts := strings.Split(line, ":"); len(parts) > 0 && parts[0] != "" {
+					_ = exec.Command("losetup", "-d", parts[0]).Run()
+				}
 			}
 		}
+		_ = os.Remove(path)
 	}
 
-	// 4. Delete the shm data file
-	Log.WithField("path", dataFilePath).Debug("Deleting shm data file")
-	_ = os.Remove(dataFilePath)
-
-	Log.WithField("disk", disk.Name).Info("Virtual disk removal completed")
 	return nil
 }

@@ -166,8 +166,7 @@ func main() {
 			password, _ := cmd.Flags().GetString("password")
 			algo, _ := cmd.Flags().GetString("algo")
 
-			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
-			exitIfError(err)
+			skipConfirm, _ := cmd.Flags().GetBool("skip-confirm")
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
@@ -187,8 +186,7 @@ func main() {
 			password, _ := cmd.Flags().GetString("password")
 			algo, _ := cmd.Flags().GetString("algo")
 
-			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
-			exitIfError(err)
+			skipConfirm, _ := cmd.Flags().GetBool("skip-confirm")
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
@@ -208,8 +206,7 @@ func main() {
 			password, _ := cmd.Flags().GetString("password")
 			algo, _ := cmd.Flags().GetString("algo")
 
-			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
-			exitIfError(err)
+			skipConfirm, _ := cmd.Flags().GetBool("skip-confirm")
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
@@ -262,8 +259,7 @@ func main() {
 			password, _ := cmd.Flags().GetString("password")
 			algo, _ := cmd.Flags().GetString("algo")
 
-			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
-			exitIfError(err)
+			skipConfirm, _ := cmd.Flags().GetBool("skip-confirm")
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}
@@ -280,8 +276,7 @@ func main() {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
 
-			skipConfirm, err := cmd.Flags().GetBool("skip-confirm")
-			exitIfError(err)
+			skipConfirm, _ := cmd.Flags().GetBool("skip-confirm")
 			if !skipConfirm {
 				makeSureDisk(disk)
 			}

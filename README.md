@@ -1,12 +1,13 @@
 # drmap (disk-remap)
 
-`drmap` is a powerful system tool designed to obfuscate and de-obfuscate disk headers (the first 1MiB). It allows you to "lock" disks by scrambling their partition tables and filesystem signatures, rendering them unreadable by standard tools, and "unlock" them securely when needed.
+`drmap` is a powerful system tool designed to obfuscate and de-obfuscate disk headers. It allows you to "lock" disks by scrambling their partition tables and filesystem signatures (covering up to 4MiB), rendering them unreadable by standard tools, and "unlock" them securely when needed.
 
 It also supports creating **virtual remapped devices**, allowing you to access your data through a decrypted in-memory header while the physical disk remains obfuscated on the hardware.
 
 ## Features
 
-- **Hardware Obfuscation**: Scrambles the first 1MiB of the disk in-place.
+- **Hardware Obfuscation**: Scrambles the first 4MiB of the disk in-place.
+- **Stealth Protection**: Automatically obfuscates the end of the disk (last 128KiB) to destroy Secondary GPT backups, ensuring "total deniability".
 - **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/` without modifying the physical hardware state.
 - **Enhanced Security**: 
     - Support for **AES-256-CTR** and Keyed XOR algorithms.
@@ -93,11 +94,16 @@ These flags are available for `lock`, `unlock`, `toggle`, `create`, and `remove`
 | `--model`| | Filter by model name |
 | `--password`| `-p` | Security password for encryption |
 | `--algo` | | Algorithm (`aes`, `xor-keyed`, `xor-static`) |
+| `--mask-size`| | Size of the header to mask (default: 4MiB) |
+| `--no-mask-tail`| | Disable masking the end of disk (GPT backup) |
 | `--skip-confirm`| | Skip the confirmation prompt |
 
-## Security Note
+## Security & Forensic Deniability
 
 `drmap` does **not** store your passwords or keys. If you lock a disk with a password, you **must** provide the same password and algorithm to unlock or create a virtual mapping. Data recovered with the wrong password will fail signature verification and will not be written back to disk, protecting you from corruption.
+
+### Forensic Protection
+By default, `drmap` masks the **last 128KiB** of the disk. This is critical for GPT-partitioned disks, which store a backup of the partition table at the end of the drive. Without tail-masking, a forensic investigator could easily prove the existence of hidden partitions. When both the header (4MiB) and tail (128KiB) are masked using AES, the disk state is indistinguishable from a drive that has undergone a generic "secure wipe".
 
 ## License
 MIT
