@@ -1,4 +1,4 @@
-package diskremap
+package velo
 
 import (
 	"fmt"
@@ -163,7 +163,7 @@ func HasSignature(data []byte) (bool, error) {
 	}
 
 	// Create a temporary file in shm to check signature
-	tmpFile, err := os.CreateTemp("/dev/shm", "drmap-verify-*.tmp")
+	tmpFile, err := os.CreateTemp("/dev/shm", "velo-verify-*.tmp")
 	if err != nil {
 		return false, err
 	}

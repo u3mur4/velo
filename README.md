@@ -1,8 +1,10 @@
-# drmap (disk-remap)
+# velo
 
-## Why drmap?
+*Latin "velo" — to veil, cover, hide*
 
-LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tools can easily detect encrypted volumes by their headers. `drmap` solves this by obfuscating the encryption signature, making your disk indistinguishable from random noise. Similar to VeraCrypt's hidden volume feature, it provides **plausible deniability**: there's no evidence that encryption exists at all.
+## Why velo?
+
+LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tools can easily detect encrypted volumes by their headers. `velo` solves this by obfuscating the encryption signature, making your disk indistinguishable from random noise. Similar to VeraCrypt's hidden volume feature, it provides **plausible deniability**: there's no evidence that encryption exists at all.
 
 ## Features
 
@@ -26,8 +28,8 @@ Requires root privileges and the following tools:
 ### Building
 
 ```bash
-git clone git@gitea.morix.site:hunser92/disk-remap.git
-cd disk-remap
+git clone git@gitea.morix.site:hunser92/velo.git
+cd velo
 
 make build          # Standard build
 make release        # Optimized build (requires UPX)
@@ -52,19 +54,19 @@ All commands require root privileges.
 
 ```bash
 # List all disks
-sudo ./drmap ls
+sudo ./velo ls
 
 # Lock a disk (prompts for password securely)
-sudo ./drmap lock --name sdb
+sudo ./velo lock --name sdb
 
 # Unlock a disk
-sudo ./drmap unlock --name sdb --password "your-secret"
+sudo ./velo unlock --name sdb --password "your-secret"
 
 # Create a virtual device (appears at /dev/mapper/sdb_virtual)
-sudo ./drmap create --name sdb
+sudo ./velo create --name sdb
 
 # Remove the virtual device
-sudo ./drmap remove --name sdb
+sudo ./velo remove --name sdb
 ```
 
 ## CLI Reference
@@ -105,7 +107,7 @@ Available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
 ### Strict Forensic Safety Policy
 
 > [!IMPORTANT]
-> `drmap` enforces a "Raw-Only" policy for total deniability. The resulting disk appears identical to a securely wiped drive.
+> `velo` enforces a "Raw-Only" policy for total deniability. The resulting disk appears identical to a securely wiped drive.
 
 **Allowed targets:**
 - Raw LUKS2 disks (no partition table)
@@ -129,10 +131,10 @@ sudo blkid /dev/sdb
 # Output: /dev/sdb: TYPE="crypto_LUKS" ...
 
 # 4. Lock it
-sudo ./drmap lock --name sdb
+sudo ./velo lock --name sdb
 
 # 5. Access it via virtual device (physical disk stays locked and unreadable)
-sudo ./drmap create --name sdb
+sudo ./velo create --name sdb
 # Device appears at /dev/mapper/sdb_virtual
 ```
 

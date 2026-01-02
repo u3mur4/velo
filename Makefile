@@ -1,5 +1,5 @@
-BINARY_NAME=drmap
-SOURCE_DIR=./cmd/drmap
+BINARY_NAME=velo
+SOURCE_DIR=./cmd/velo
 
 .PHONY: all build release clean
 

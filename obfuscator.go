@@ -1,4 +1,4 @@
-package diskremap
+package velo
 
 import (
 	"crypto/aes"

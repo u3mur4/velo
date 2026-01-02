@@ -5,7 +5,7 @@ import (
 	"os"
 	"syscall"
 
-	diskremap "gitea.morix.site/disk-remap"
+	"gitea.morix.site/velo"
 	"github.com/jaypipes/ghw"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -37,8 +37,8 @@ func makeSureDisk(disk *ghw.Disk) {
 	}
 }
 
-func buildDiskFilterOptions(cmd *cobra.Command) (diskremap.FilterOptions, error) {
-	opts := diskremap.FilterOptions{}
+func buildDiskFilterOptions(cmd *cobra.Command) (velo.FilterOptions, error) {
+	opts := velo.FilterOptions{}
 
 	name, err := cmd.Flags().GetString("name")
 	if err != nil {
@@ -74,7 +74,7 @@ func getDiskFromCommand(cmd *cobra.Command) (*ghw.Disk, error) {
 		return nil, err
 	}
 
-	disk, err := diskremap.Find(opts)
+	disk, err := velo.Find(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -148,14 +148,14 @@ func printDiskWithPartitions(disk *ghw.Disk) {
 func main() {
 	var logLevel string
 	var rootCmd = &cobra.Command{
-		Use: "drmap",
+		Use: "velo",
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			diskremap.InitLog(logLevel)
+			velo.InitLog(logLevel)
 
-			if !diskremap.IsRoot() {
+			if !velo.IsRoot() {
 				return fmt.Errorf("this command must be run as root")
 			}
-			return diskremap.CheckDependencies()
+			return velo.CheckDependencies()
 		},
 	}
 
@@ -177,7 +177,7 @@ func main() {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Lock(disk, password)
+			err = velo.Lock(disk, password)
 			exitIfError(err)
 		},
 	}
@@ -197,7 +197,7 @@ func main() {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Unlock(disk, password)
+			err = velo.Unlock(disk, password)
 			exitIfError(err)
 		},
 	}
@@ -217,7 +217,7 @@ func main() {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Toggle(disk, password)
+			err = velo.Toggle(disk, password)
 			exitIfError(err)
 		},
 	}
@@ -227,7 +227,7 @@ func main() {
 		Short: "List all disks",
 		Long:  `List all disks in the system with their partitions and detailed information.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			disks, err := diskremap.All()
+			disks, err := velo.All()
 			if err != nil {
 				return err
 			}
@@ -270,7 +270,7 @@ func main() {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Create(disk, password)
+			err = velo.Create(disk, password)
 			exitIfError(err)
 		},
 	}
@@ -287,7 +287,7 @@ func main() {
 				makeSureDisk(disk)
 			}
 
-			err = diskremap.Remove(disk)
+			err = velo.Remove(disk)
 			exitIfError(err)
 		},
 	}

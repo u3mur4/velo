@@ -1,4 +1,4 @@
-module gitea.morix.site/disk-remap
+module gitea.morix.site/velo
 
 go 1.24.0
 

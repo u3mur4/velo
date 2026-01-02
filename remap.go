@@ -1,4 +1,4 @@
-package diskremap
+package velo
 
 import (
 	"fmt"
@@ -88,7 +88,7 @@ func Create(disk *ghw.Disk, password string) error {
 	_ = exec.Command("kpartx", "-av", fmt.Sprintf("/dev/mapper/%s", virtualName)).Run()
 
 	udevRule := fmt.Sprintf(`SUBSYSTEM=="block", KERNEL=="dm-*", ENV{DM_NAME}=="%s*", ENV{UDISKS_IGNORE}:="0", ENV{UDISKS_PRESENTATION_HIDE}:="0", ENV{UDISKS_SYSTEM}:="0", ENV{UDISKS_AUTO}:="1"`, virtualName)
-	rulePath := fmt.Sprintf("/run/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name)
+	rulePath := fmt.Sprintf("/run/udev/rules.d/99-zz-velo-%s.rules", disk.Name)
 	_ = os.WriteFile(rulePath, []byte(udevRule), 0644)
 	_ = exec.Command("udevadm", "control", "--reload-rules").Run()
 	_ = exec.Command("udevadm", "trigger", "--action=change", "--sysname-match="+virtualName+"*").Run()
@@ -102,7 +102,7 @@ func Remove(disk *ghw.Disk) error {
 	virtualName := fmt.Sprintf("%s_virtual", disk.Name)
 	mapperPath := fmt.Sprintf("/dev/mapper/%s", virtualName)
 
-	_ = os.Remove(fmt.Sprintf("/run/udev/rules.d/99-zz-disk-remap-%s.rules", disk.Name))
+	_ = os.Remove(fmt.Sprintf("/run/udev/rules.d/99-zz-velo-%s.rules", disk.Name))
 	_ = exec.Command("kpartx", "-d", mapperPath).Run()
 	_ = exec.Command("dmsetup", "remove", virtualName).Run()
 
