@@ -10,10 +10,6 @@ import (
 	"github.com/jaypipes/ghw"
 )
 
-func diskToFileName(disk *ghw.Disk) string {
-	return fmt.Sprintf("%s.data", disk.Name)
-}
-
 func Create(disk *ghw.Disk, password string) error {
 	Log.WithField("disk", disk.Name).Info("Starting virtual disk creation")
 
