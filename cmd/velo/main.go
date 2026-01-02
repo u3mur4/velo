@@ -11,6 +11,11 @@ import (
 	"golang.org/x/term"
 )
 
+var (
+	Version = "dev"
+	Commit  = "none"
+)
+
 func getPassword(cmd *cobra.Command) (string, error) {
 	password, _ := cmd.Flags().GetString("password")
 	if password != "" {
@@ -157,7 +162,11 @@ func main() {
 			}
 			return velo.CheckDependencies()
 		},
+		Version: fmt.Sprintf("%s (commit: %s)", Version, Commit),
 	}
+
+	rootCmd.SetVersionTemplate(`{{with .Name}}{{ . }}{{end}} version {{.Version}}
+`)
 
 	rootCmd.PersistentFlags().StringVar(&logLevel, "log-level", "warning", "Log level (debug, info, warning, error)")
 
