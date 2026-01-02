@@ -32,7 +32,8 @@ git clone git@gitea.morix.site:hunser92/velo.git
 cd velo
 
 make build          # Standard build
-make release        # Optimized build (requires UPX)
+make release        # Optimized build (smaller size, no debug symbols)
+make release_upx    # Highly compressed build (requires UPX)
 ```
 
 ## Usage
