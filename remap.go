@@ -17,7 +17,7 @@ func Create(disk *ghw.Disk, password string) error {
 	_ = Remove(disk)
 
 	// Prepare de-obfuscated regions
-	headerData, err := prepareRegion(disk, 0, DefaultHeaderSize, password, true, true)
+	headerData, err := prepareRegion(disk, 0, DefaultHeaderSize, password, true)
 	if err != nil {
 		return err
 	}

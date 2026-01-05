@@ -47,7 +47,7 @@ func Lock(disk *ghw.Disk, password string) error {
 	}
 
 	// 1. Lock Header (4MB)
-	headerData, err := prepareRegion(disk, 0, DefaultHeaderSize, password, false, true)
+	headerData, err := prepareRegion(disk, 0, DefaultHeaderSize, password, false)
 	if err != nil {
 		return err
 	}
@@ -60,7 +60,7 @@ func Unlock(disk *ghw.Disk, password string) error {
 	}).Info("Unlocking disk")
 
 	// 1. Unlock Header (4MB)
-	headerData, err := prepareRegion(disk, 0, DefaultHeaderSize, password, true, true)
+	headerData, err := prepareRegion(disk, 0, DefaultHeaderSize, password, true)
 	if err != nil {
 		return err
 	}
@@ -82,8 +82,7 @@ func Toggle(disk *ghw.Disk, password string) error {
 
 // prepareRegion prepares a disk region by reading, transforming, and optionally verifying it.
 // reveal: true if we expect a valid signature after transformation (unlocking).
-// checkSig: whether to perform blkid signature verification (usually only for header).
-func prepareRegion(disk *ghw.Disk, offset int64, size int, password string, reveal, checkSig bool) ([]byte, error) {
+func prepareRegion(disk *ghw.Disk, offset int64, size int, password string, reveal bool) ([]byte, error) {
 	data, err := ReadRegion(disk, offset, size)
 	if err != nil {
 		Log.WithError(err).Error("Failed to read disk region")
@@ -96,18 +95,16 @@ func prepareRegion(disk *ghw.Disk, offset int64, size int, password string, reve
 		return nil, err
 	}
 
-	if checkSig {
-		// Verify signature if requested
-		hasSig, err := HasSignature(transformedData)
-		if err != nil {
-			Log.WithError(err).Warn("Signature verification failed")
-		} else {
-			if reveal && !hasSig {
-				return nil, fmt.Errorf("sanity check failed: de-obfuscated data does NOT contain a valid signature (wrong password?)")
-			}
-			if !reveal && hasSig {
-				return nil, fmt.Errorf("sanity check failed: data STILL contains a valid signature after obfuscation")
-			}
+	// Verify signature
+	hasSig, err := HasSignature(transformedData)
+	if err != nil {
+		Log.WithError(err).Warn("Signature verification failed")
+	} else {
+		if reveal && !hasSig {
+			return nil, fmt.Errorf("sanity check failed: de-obfuscated data does NOT contain a valid signature (wrong password?)")
+		}
+		if !reveal && hasSig {
+			return nil, fmt.Errorf("sanity check failed: data STILL contains a valid signature after obfuscation")
 		}
 	}
 
