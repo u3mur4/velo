@@ -61,7 +61,7 @@ sudo ./velo lock --name sdb
 # Unlock a disk
 sudo ./velo unlock --name sdb --password "your-secret"
 
-# Create a virtual device (appears at /dev/mapper/velo_sdb)
+# Expose the locked disk as a virtual device at /dev/mapper/velo_sdb
 sudo ./velo create --name sdb
 
 # Remove the virtual device
