@@ -80,7 +80,6 @@ func buildDiskFilterOptions(cmd *cobra.Command) (velo.FilterOptions, error) {
 
 func exitIfError(err error) {
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
