@@ -54,7 +54,7 @@ func Find(opts FilterOptions) (*ghw.Disk, error) {
 
 	if len(possibleDisks) == 0 {
 		err := fmt.Errorf("no disk found matching criteria")
-		Log.Debug(err)
+		Log.Warn(err)
 		return nil, err
 	} else if len(possibleDisks) > 1 {
 		err := fmt.Errorf("no unique disk found")
