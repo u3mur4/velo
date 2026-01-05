@@ -270,8 +270,8 @@ func main() {
 
 	var lsCmd = &cobra.Command{
 		Use:   "ls",
-		Short: "List system disks and partitions",
-		Long:  "List all disks and partitions in the system in a compact table format. It indicates which disks are 'lockable' according to velo's strict forensic safety policies (e.g., raw LUKS2 disks without partition tables).",
+		Short: "List system disks",
+		Long:  "List all disks in the system in a compact table format. It indicates which disks are 'lockable' according to velo's strict forensic safety policies (e.g., raw LUKS2 disks without partition tables).",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			disks, err := velo.All()
 			if err != nil {
