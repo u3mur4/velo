@@ -46,7 +46,7 @@ func Create(disk *ghw.Disk, password string) error {
 	headerSectors := uint64(len(headerData)) / sectorSize
 	bodySectors := diskSizeInSectors - headerSectors
 
-	virtualName := fmt.Sprintf("velo_%s", disk.Name)
+	virtualName := getVirtualName(disk.Name)
 
 	// Segment 1: Header (RAM)
 	s1 := fmt.Sprintf("0 %d linear %s 0", headerSectors, headerLoop.Path())
@@ -72,7 +72,7 @@ func Create(disk *ghw.Disk, password string) error {
 
 func Remove(disk *ghw.Disk) error {
 	Log.WithField("disk", disk.Name).Info("Removing virtual disk")
-	virtualName := fmt.Sprintf("velo_%s", disk.Name)
+	virtualName := getVirtualName(disk.Name)
 
 	_ = os.Remove(fmt.Sprintf("/run/udev/rules.d/99-zz-velo-%s.rules", disk.Name))
 
@@ -94,4 +94,8 @@ func Remove(disk *ghw.Disk) error {
 	}
 
 	return nil
+}
+
+func getVirtualName(diskName string) string {
+	return fmt.Sprintf("velo_%s", diskName)
 }
