@@ -1,11 +1,12 @@
 package velo
 
 import (
+	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 
 	"gitea.morix.site/velo/losetup"
+	"github.com/anatol/devmapper.go"
 	"github.com/jaypipes/ghw"
 )
 
@@ -40,25 +41,28 @@ func Create(disk *ghw.Disk, password string) error {
 	}
 
 	// 2. Create device-mapper target (2 segments)
-	// All sizes/offsets in sectors (512 bytes)
-	const sectorSize = 512
-	diskSizeInSectors := disk.SizeBytes / sectorSize
-	headerSectors := uint64(len(headerData)) / sectorSize
-	bodySectors := diskSizeInSectors - headerSectors
+	headerSize := uint64(len(headerData))
+	bodySize := disk.SizeBytes - headerSize
 
 	virtualName := getVirtualName(disk.Name)
 
 	// Segment 1: Header (RAM)
-	s1 := fmt.Sprintf("0 %d linear %s 0", headerSectors, headerLoop.Path())
+	s1 := devmapper.LinearTable{
+		Start:         0,
+		Length:        headerSize,
+		BackendDevice: headerLoop.Path(),
+		BackendOffset: 0,
+	}
 	// Segment 2: Body (Physical)
-	s2 := fmt.Sprintf("%d %d linear /dev/%s %d", headerSectors, bodySectors, disk.Name, headerSectors)
+	s2 := devmapper.LinearTable{
+		Start:         headerSize,
+		Length:        bodySize,
+		BackendDevice: "/dev/" + disk.Name,
+		BackendOffset: headerSize,
+	}
 
-	table := fmt.Sprintf("%s\n%s", s1, s2)
-
-	dmsetupCmd := exec.Command("dmsetup", "create", virtualName, "--table", table)
-	dmsetupCmd.Env = append(os.Environ(), "LC_ALL=C")
-	if output, err := dmsetupCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("dmsetup create failed: %v, output: %s", err, string(output))
+	if err := devmapper.CreateAndLoad(virtualName, "", 0, s1, s2); err != nil {
+		return fmt.Errorf("devmapper create failed: %v", err)
 	}
 
 	success = true
@@ -69,24 +73,36 @@ func Remove(disk *ghw.Disk) error {
 	Log.WithField("disk", disk.Name).Info("Removing virtual disk")
 	virtualName := getVirtualName(disk.Name)
 
-	_ = exec.Command("dmsetup", "remove", virtualName).Run()
+	var errs []error
+
+	if err := devmapper.Remove(virtualName); err != nil {
+		Log.WithError(err).WithField("disk", disk.Name).Error("devmapper remove failed")
+		errs = append(errs, err)
+	}
 
 	// Detach loops for data
 	for _, suffix := range []string{".header"} {
 		path := "/dev/shm/" + disk.Name + suffix
 
 		// Use local losetup package to find and detach
-		devices, err := losetup.FindAssociatedForFile(path)
-		if err == nil {
+		if devices, err := losetup.FindAssociatedForFile(path); err == nil {
 			for _, dev := range devices {
-				_ = dev.Detach()
+				if err := dev.Detach(); err != nil {
+					Log.WithError(err).WithField("disk", disk.Name).Error("losetup detach failed")
+					errs = append(errs, err)
+				}
 			}
 		}
 
-		_ = os.Remove(path)
+		if err := os.Remove(path); err != nil {
+			if !os.IsNotExist(err) {
+				Log.WithError(err).WithField("disk", disk.Name).Error("os remove failed")
+				errs = append(errs, err)
+			}
+		}
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
 
 func getVirtualName(diskName string) string {

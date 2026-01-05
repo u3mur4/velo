@@ -16,7 +16,6 @@ LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tool
 ### Prerequisites
 
 Requires root privileges and the following tools:
-- `dmsetup`
 - `cryptsetup`
 
 ### Building
