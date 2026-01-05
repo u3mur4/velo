@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strings"
 
-	"github.com/freddierice/go-losetup/v2"
+	"gitea.morix.site/velo/losetup"
 	"github.com/jaypipes/ghw"
 )
 
@@ -86,14 +85,15 @@ func Remove(disk *ghw.Disk) error {
 	// Detach loops for data
 	for _, suffix := range []string{".header"} {
 		path := "/dev/shm/" + disk.Name + suffix
-		findLoopCmd := exec.Command("losetup", "-j", path)
-		if output, err := findLoopCmd.Output(); err == nil {
-			for _, line := range strings.Split(string(output), "\n") {
-				if parts := strings.Split(line, ":"); len(parts) > 0 && parts[0] != "" {
-					_ = exec.Command("losetup", "-d", parts[0]).Run()
-				}
+
+		// Use local losetup package to find and detach
+		devices, err := losetup.FindAssociatedForFile(path)
+		if err == nil {
+			for _, dev := range devices {
+				_ = dev.Detach()
 			}
 		}
+
 		_ = os.Remove(path)
 	}
 

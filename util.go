@@ -21,7 +21,7 @@ func IsRoot() bool {
 }
 
 func CheckDependencies() error {
-	deps := []string{"blkid", "dmsetup", "kpartx", "losetup", "udevadm"}
+	deps := []string{"blkid", "dmsetup", "kpartx", "udevadm"}
 	for _, dep := range deps {
 		_, err := exec.LookPath(dep)
 		if err != nil {
