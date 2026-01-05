@@ -184,7 +184,9 @@ func printDisksTable(disks []*ghw.Disk, verbose bool) {
 func main() {
 	var logLevel string
 	var rootCmd = &cobra.Command{
-		Use: "velo",
+		Use:   "velo",
+		Short: "Obfuscate LUKS2 headers for plausible deniability",
+		Long:  "velo (Latin: to veil, cover, hide) is a tool designed to protect your data by obfuscating LUKS2 encryption headers. By encrypting the first 4MiB of a disk, velo makes it indistinguishable from random noise, providing plausible deniability against forensic tools.",
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			velo.InitLog(logLevel)
 
@@ -204,7 +206,8 @@ func main() {
 
 	var lockCmd = &cobra.Command{
 		Use:          "lock",
-		Short:        "Lock the specified disk",
+		Short:        "Obfuscate a disk by encrypting its headers",
+		Long:         "Encrypt the first 4MiB of the specified disk in-place using AES-256-CTR. This removes the LUKS2 signature, making the disk appear as random noise (statistically identical to a wiped drive).",
 		SilenceUsage: true,
 		Run: func(cmd *cobra.Command, args []string) {
 			disk, err := getDiskFromCommand(cmd)
@@ -225,7 +228,8 @@ func main() {
 
 	var unlockCmd = &cobra.Command{
 		Use:   "unlock",
-		Short: "Unlock the specified disk",
+		Short: "De-obfuscate a disk by decrypting its headers",
+		Long:  "Decrypt the first 4MiB of the specified disk in-place, restoring the original LUKS2 headers. This makes the encrypted volume detectable by standard system tools again.",
 		Run: func(cmd *cobra.Command, args []string) {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
@@ -245,7 +249,8 @@ func main() {
 
 	var toggleCmd = &cobra.Command{
 		Use:   "toggle",
-		Short: "Toggle lock/unlock state of the specified disk",
+		Short: "Toggle between locked and unlocked state",
+		Long:  "Detect the current state of the disk (obfuscated or de-obfuscated) based on its signature and switch to the opposite state.",
 		Run: func(cmd *cobra.Command, args []string) {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
@@ -265,8 +270,8 @@ func main() {
 
 	var lsCmd = &cobra.Command{
 		Use:   "ls",
-		Short: "List all disks",
-		Long:  `List all disks in the system with their partitions in a compact table format.`,
+		Short: "List system disks and partitions",
+		Long:  "List all disks and partitions in the system in a compact table format. It indicates which disks are 'lockable' according to velo's strict forensic safety policies (e.g., raw LUKS2 disks without partition tables).",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			disks, err := velo.All()
 			if err != nil {
@@ -287,7 +292,8 @@ func main() {
 
 	var createCmd = &cobra.Command{
 		Use:   "create",
-		Short: "Create a new disk remap",
+		Short: "Create a virtual device with de-obfuscated headers",
+		Long:  "Create a virtual device mapper (appearing at /dev/mapper/velo_{name}) that exposes the de-obfuscated headers without modifying the physical disk. Decrypted headers are stored in RAM (/dev/shm) for forensic safety.",
 		Run: func(cmd *cobra.Command, args []string) {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
@@ -307,7 +313,8 @@ func main() {
 
 	var removeCmd = &cobra.Command{
 		Use:   "remove",
-		Short: "Remove an existing disk remap",
+		Short: "Remove a virtual device mapper",
+		Long:  "Remove the virtual device created by the 'create' command and clean up associated temporary files.",
 		Run: func(cmd *cobra.Command, args []string) {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
