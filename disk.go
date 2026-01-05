@@ -171,8 +171,84 @@ func parseBlkidValue(output, key string) string {
 }
 
 const (
-	DefaultHeaderSize = 4 * 1024 * 1024 // 4 MiB
+	DefaultHeaderSize = 16 * 1024 * 1024 // 16 MiB (default for modern LUKS2)
 )
+
+// GetLUKSHeaderSize runs cryptsetup luksDump and returns the data segment offset (header size).
+func GetLUKSHeaderSize(path string) (int64, error) {
+	Log.WithField("path", path).Debug("Detecting LUKS header size")
+
+	cmd := exec.Command("cryptsetup", "luksDump", path)
+	output, err := cmd.CombinedOutput()
+	outputStr := string(output)
+
+	if err != nil {
+		// Check if it's a "too small" error
+		// Example: Device /dev/shm/sdd.probe is too small. Need at least 37748736 bytes.
+		if strings.Contains(outputStr, "too small") && strings.Contains(outputStr, "Need at least") {
+			var required int64
+			// Use regex or simple parsing to find the number
+			lines := strings.Split(outputStr, "\n")
+			for _, line := range lines {
+				if strings.Contains(line, "Need at least") {
+					parts := strings.Fields(line)
+					for i, part := range parts {
+						if part == "least" && i+1 < len(parts) {
+							_, err := fmt.Sscanf(parts[i+1], "%d", &required)
+							if err == nil {
+								Log.WithField("required", required).Debug("Device too small, parsed required size")
+								return required, nil
+							}
+						}
+					}
+				}
+			}
+		}
+
+		err = fmt.Errorf("cryptsetup luksDump failed: %w, output: %s", err, outputStr)
+		Log.WithError(err).Error("Failed to detect LUKS header size")
+		return 0, err
+	}
+
+	lines := strings.Split(outputStr, "\n")
+	inDataSegments := false
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+
+		if trimmed == "Data segments:" {
+			inDataSegments = true
+			continue
+		}
+
+		if inDataSegments && strings.HasPrefix(trimmed, "0: crypt") {
+			// Found the first segment, look for offset in following lines
+			continue
+		}
+
+		if inDataSegments && strings.HasPrefix(trimmed, "offset:") {
+			// Format: offset: 16777216 [bytes]
+			parts := strings.Fields(trimmed)
+			if len(parts) >= 2 {
+				var offset int64
+				_, err := fmt.Sscanf(parts[1], "%d", &offset)
+				if err != nil {
+					return 0, fmt.Errorf("failed to parse LUKS offset from: %s", trimmed)
+				}
+				Log.WithField("offset", offset).Debug("Detected LUKS header size")
+				return offset, nil
+			}
+		}
+
+		// If we hit another top-level section, we might have passed it
+		if inDataSegments && len(line) > 0 && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+			if trimmed != "Data segments:" && !strings.HasPrefix(trimmed, "0:") {
+				// We probably passed the segment info
+			}
+		}
+	}
+
+	return 0, fmt.Errorf("could not find data segment offset in luksDump output")
+}
 
 func HasSignature(data []byte) (bool, error) {
 	if len(data) == 0 {

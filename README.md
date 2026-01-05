@@ -8,7 +8,7 @@ LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tool
 
 ## Features
 
-- **Hardware Obfuscation**: Encrypts the first 4MiB of the disk in-place
+- **Hardware Obfuscation**: Encrypts the LUKS header in-place
 - **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/velo_{disk_name}` without modifying the physical disk
 - **AES-256-CTR Encryption**: With zero-storage salt derived from disk metadata (Serial Number + WWN)
 - **Forensic Safety**: Enforces strict policies to ensure "Total Deniability"
@@ -22,6 +22,7 @@ Requires root privileges and the following tools:
 - `blkid`
 - `dmsetup`
 - `udevadm`
+- `cryptsetup`
 
 ### Building
 
@@ -42,7 +43,7 @@ All commands require root privileges.
 
 | Command | Description |
 |---------|-------------|
-| `ls` | List all disks and partitions in a tree format |
+| `ls` | List all disks |
 | `lock` | Obfuscate a disk (encrypt headers) |
 | `unlock` | De-obfuscate a disk (decrypt headers) |
 | `toggle` | Toggle between locked/unlocked state based on current signature |
@@ -98,7 +99,7 @@ Available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
 
 ### Forensic Protection
  
-- **Header Masking (4MiB)**: Removes the primary LUKS2 header and metadata area.
+- **Header Masking**: Removes the LUKS2 header and metadata area.
 - **Secondary GPT Headers**: If found, the tool refuses to lock the disk to prevent forensic risk. Users must wipe the end of the disk manually if they want to reuse a previously partitioned drive.
 - **Memory-only virtual devices**: Decrypted headers are stored in RAM (`/dev/shm`), udev rules in `/run/udev`—everything is lost on reboot with no traces left on disk
 
