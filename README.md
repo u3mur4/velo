@@ -12,7 +12,6 @@ LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tool
 - **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/velo_{disk_name}` without modifying the physical disk
 - **AES-256-CTR Encryption**: With zero-storage salt derived from disk metadata (Serial Number + WWN)
 - **Forensic Safety**: Enforces strict policies to ensure "Total Deniability"
-- **File Manager Integration**: Dynamically generates udev rules for visibility in Nautilus and other file managers
 
 ## Installation
 
@@ -21,7 +20,6 @@ LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tool
 Requires root privileges and the following tools:
 - `blkid`
 - `dmsetup`
-- `udevadm`
 - `cryptsetup`
 
 ### Building

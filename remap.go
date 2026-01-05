@@ -60,12 +60,6 @@ func Create(disk *ghw.Disk, password string) error {
 		return fmt.Errorf("dmsetup create failed: %v, output: %s", err, string(output))
 	}
 
-	udevRule := fmt.Sprintf(`SUBSYSTEM=="block", KERNEL=="dm-*", ENV{DM_NAME}=="%s*", ENV{UDISKS_IGNORE}:="0", ENV{UDISKS_PRESENTATION_HIDE}:="0", ENV{UDISKS_SYSTEM}:="0", ENV{UDISKS_AUTO}:="1"`, virtualName)
-	rulePath := fmt.Sprintf("/run/udev/rules.d/99-zz-velo-%s.rules", disk.Name)
-	_ = os.WriteFile(rulePath, []byte(udevRule), 0644)
-	_ = exec.Command("udevadm", "control", "--reload-rules").Run()
-	_ = exec.Command("udevadm", "trigger", "--action=change", "--sysname-match="+virtualName+"*").Run()
-
 	success = true
 	return nil
 }
@@ -73,8 +67,6 @@ func Create(disk *ghw.Disk, password string) error {
 func Remove(disk *ghw.Disk) error {
 	Log.WithField("disk", disk.Name).Info("Removing virtual disk")
 	virtualName := getVirtualName(disk.Name)
-
-	_ = os.Remove(fmt.Sprintf("/run/udev/rules.d/99-zz-velo-%s.rules", disk.Name))
 
 	_ = exec.Command("dmsetup", "remove", virtualName).Run()
 
