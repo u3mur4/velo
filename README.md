@@ -135,6 +135,8 @@ sudo blkid /dev/sdb
 
 # 4. Lock it
 sudo ./velo lock --name sdb
+# After locking, /dev/sdb no longer has a LUKS signature.
+# It appears as random garbage/noise with no identifiable data.
 
 # 5. Access it via virtual device (physical disk stays locked and unreadable)
 sudo ./velo create --name sdb
