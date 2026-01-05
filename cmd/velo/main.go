@@ -49,6 +49,7 @@ func makeSureDisk(disk *ghw.Disk) {
 	fmt.Print("Are you sure you selected the right disk? (YES/NO) ")
 	fmt.Scanln(&answer)
 	if answer != "YES" {
+		// Exit immediately to prevent any further actions by the caller
 		os.Exit(-1)
 	}
 }
