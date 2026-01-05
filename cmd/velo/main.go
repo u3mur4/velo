@@ -165,6 +165,9 @@ func printDisksTable(disks []*ghw.Disk, verbose bool) {
 		if err := velo.CheckForensicSafety(disk); err != nil {
 			lockable = "✗"
 		}
+		if status, err := velo.Status(disk); err == nil && !(status.HasSignature && status.Type == "crypto_LUKS") {
+			lockable = "✗"
+		}
 
 		// Get disk type (HDD, SSD, etc.)
 		diskType := disk.DriveType.String()
