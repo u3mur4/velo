@@ -99,6 +99,24 @@ func CheckForensicSafety(disk *ghw.Disk) error {
 		return fmt.Errorf("forensic risk: device has %d active partitions. only raw (non-partitioned) devices are forensically safe", len(disk.Partitions))
 	}
 
+	// 4. Ghost GPT Check: Scan the end of the disk for a Secondary GPT Header
+	// The Secondary GPT header is located in the last sector (LBA -1).
+	// We read the last 512 bytes to check for the "EFI PART" signature.
+	tailSize := 512
+	tailOffset := int64(disk.SizeBytes) - int64(tailSize)
+	tailData, err := ReadRegion(disk, tailOffset, tailSize)
+	if err != nil {
+		Log.WithError(err).Warn("Failed to read disk tail for Ghost GPT check")
+		// We don't block here because read failures might be due to other reasons,
+		// but we log it. In a strict mode, we might want to block.
+	} else {
+		// "EFI PART" signature in ASCII
+		efiPartSig := []byte{0x45, 0x46, 0x49, 0x20, 0x50, 0x41, 0x52, 0x54}
+		if len(tailData) >= 8 && slices.Equal(tailData[:8], efiPartSig) {
+			return fmt.Errorf("forensic risk: secondary GPT header detected at end of disk. this 'Ghost GPT' reveals the disk was previously partitioned.\n\nTo fix this, wipe the end of the disk:\n  sudo dd if=/dev/zero of=/dev/%s bs=512 seek=$(( $(blockdev --getsz /dev/%s) - 1 )) count=1", disk.Name, disk.Name)
+		}
+	}
+
 	return nil
 }
 
@@ -154,7 +172,6 @@ func parseBlkidValue(output, key string) string {
 
 const (
 	DefaultHeaderSize = 4 * 1024 * 1024 // 4 MiB
-	DefaultTailSize   = 128 * 1024      // 128 KiB
 )
 
 func HasSignature(data []byte) (bool, error) {

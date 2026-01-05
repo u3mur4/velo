@@ -22,13 +22,6 @@ func Create(disk *ghw.Disk, password string) error {
 		return err
 	}
 
-	tailSize := DefaultTailSize
-	tailOffset := int64(disk.SizeBytes) - int64(tailSize)
-	tailData, err := prepareRegion(disk, tailOffset, tailSize, password, true, false)
-	if err != nil {
-		return err
-	}
-
 	// Rollback on failure
 	success := false
 	defer func() {
@@ -47,22 +40,12 @@ func Create(disk *ghw.Disk, password string) error {
 		return err
 	}
 
-	tailPath, err := WriteBytesToDevShm(disk.Name+".tail", tailData)
-	if err != nil {
-		return err
-	}
-	tailLoop, err := losetup.Attach(tailPath, 0, true)
-	if err != nil {
-		return err
-	}
-
-	// 2. Create device-mapper target (3 segments)
+	// 2. Create device-mapper target (2 segments)
 	// All sizes/offsets in sectors (512 bytes)
 	const sectorSize = 512
 	diskSizeInSectors := disk.SizeBytes / sectorSize
 	headerSectors := uint64(len(headerData)) / sectorSize
-	tailSectors := uint64(len(tailData)) / sectorSize
-	bodySectors := diskSizeInSectors - headerSectors - tailSectors
+	bodySectors := diskSizeInSectors - headerSectors
 
 	virtualName := fmt.Sprintf("velo_%s", disk.Name)
 
@@ -70,10 +53,8 @@ func Create(disk *ghw.Disk, password string) error {
 	s1 := fmt.Sprintf("0 %d linear %s 0", headerSectors, headerLoop.Path())
 	// Segment 2: Body (Physical)
 	s2 := fmt.Sprintf("%d %d linear /dev/%s %d", headerSectors, bodySectors, disk.Name, headerSectors)
-	// Segment 3: Tail (RAM)
-	s3 := fmt.Sprintf("%d %d linear %s 0", headerSectors+bodySectors, tailSectors, tailLoop.Path())
 
-	table := fmt.Sprintf("%s\n%s\n%s", s1, s2, s3)
+	table := fmt.Sprintf("%s\n%s", s1, s2)
 
 	dmsetupCmd := exec.Command("dmsetup", "create", virtualName, "--table", table)
 	if output, err := dmsetupCmd.CombinedOutput(); err != nil {
@@ -102,8 +83,8 @@ func Remove(disk *ghw.Disk) error {
 	_ = exec.Command("kpartx", "-d", mapperPath).Run()
 	_ = exec.Command("dmsetup", "remove", virtualName).Run()
 
-	// Detach loops for both header and tail
-	for _, suffix := range []string{".header", ".tail"} {
+	// Detach loops for data
+	for _, suffix := range []string{".header"} {
 		path := "/dev/shm/" + disk.Name + suffix
 		findLoopCmd := exec.Command("losetup", "-j", path)
 		if output, err := findLoopCmd.Output(); err == nil {

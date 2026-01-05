@@ -51,17 +51,7 @@ func Lock(disk *ghw.Disk, password string) error {
 	if err != nil {
 		return err
 	}
-	if err := WriteRegion(disk, 0, headerData); err != nil {
-		return err
-	}
-
-	// 2. Lock Tail (128KB)
-	tailOffset := int64(disk.SizeBytes) - int64(DefaultTailSize)
-	tailData, err := prepareRegion(disk, tailOffset, DefaultTailSize, password, false, false)
-	if err != nil {
-		return err
-	}
-	return WriteRegion(disk, tailOffset, tailData)
+	return WriteRegion(disk, 0, headerData)
 }
 
 func Unlock(disk *ghw.Disk, password string) error {
@@ -74,17 +64,7 @@ func Unlock(disk *ghw.Disk, password string) error {
 	if err != nil {
 		return err
 	}
-	if err := WriteRegion(disk, 0, headerData); err != nil {
-		return err
-	}
-
-	// 2. Unlock Tail (128KB)
-	tailOffset := int64(disk.SizeBytes) - int64(DefaultTailSize)
-	tailData, err := prepareRegion(disk, tailOffset, DefaultTailSize, password, true, false)
-	if err != nil {
-		return err
-	}
-	return WriteRegion(disk, tailOffset, tailData)
+	return WriteRegion(disk, 0, headerData)
 }
 
 // Toggle toggles the obfuscation state of the disk.

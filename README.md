@@ -4,12 +4,12 @@
 
 ## Why velo?
 
-LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tools can easily detect encrypted volumes by their headers. `velo` solves this by obfuscating the encryption signature, making your disk indistinguishable from random noise. Similar to VeraCrypt's hidden volume feature, it provides **plausible deniability**: there's no evidence that encryption exists at all.
+LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tools can easily detect encrypted volumes by their headers. `velo` solves this by obfuscating the encryption signature, making your disk indistinguishable from random noise (statistically identical to a drive that has undergone a random secure wipe). Similar to VeraCrypt's hidden volume feature, it provides **plausible deniability**: there's no evidence that encryption exists at all.
 
 ## Features
 
-- **Hardware Obfuscation**: Encrypts the first 4MiB and last 128KiB of the disk in-place
-- **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/` without modifying the physical disk
+- **Hardware Obfuscation**: Encrypts the first 4MiB of the disk in-place
+- **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/velo_{disk_name}` without modifying the physical disk
 - **AES-256-CTR Encryption**: With zero-storage salt derived from disk metadata (Serial Number + WWN)
 - **Forensic Safety**: Enforces strict policies to ensure "Total Deniability"
 - **File Manager Integration**: Dynamically generates udev rules for visibility in Nautilus and other file managers
@@ -97,9 +97,11 @@ Available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
 
 - **No password storage**: You must provide the exact same password used during locking to unlock or create virtual mappings
 - **Signature verification**: Wrong passwords fail signature checks, preventing data corruption
-- **Masked regions**:
-  - **Header (4MiB)**: Hides LUKS2 header and metadata
-  - **Tail (128KiB)**: Destroys "Ghost GPT" remnants from previous partition tables
+
+### Forensic Protection
+ 
+- **Header Masking (4MiB)**: Removes the primary LUKS2 header and metadata area.
+- **Secondary GPT Headers**: If found, the tool refuses to lock the disk to prevent forensic risk. Users must wipe the end of the disk manually if they want to reuse a previously partitioned drive.
 - **Memory-only virtual devices**: Decrypted headers are stored in RAM (`/dev/shm`), udev rules in `/run/udev`—everything is lost on reboot with no traces left on disk
 
 > [!TIP]
