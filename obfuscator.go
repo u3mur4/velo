@@ -101,10 +101,14 @@ func prepareRegion(disk *ghw.Disk, offset int64, size int, password string, reve
 		Log.WithError(err).Warn("Signature verification failed")
 	} else {
 		if reveal && !hasSig {
-			return nil, fmt.Errorf("sanity check failed: de-obfuscated data does NOT contain a valid signature (wrong password?)")
+			err := fmt.Errorf("sanity check failed: de-obfuscated data does NOT contain a valid signature (wrong password?)")
+			Log.WithError(err).Warn("Cannot reveal signature")
+			return nil, err
 		}
 		if !reveal && hasSig {
-			return nil, fmt.Errorf("sanity check failed: data STILL contains a valid signature after obfuscation")
+			err := fmt.Errorf("sanity check failed: data STILL contains a valid signature after obfuscation")
+			Log.WithError(err).Warn("Cannot hide signature")
+			return nil, err
 		}
 	}
 
