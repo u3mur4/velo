@@ -123,8 +123,11 @@ Available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
 # 1. Wipe the disk (recommended)
 sudo dd if=/dev/urandom of=/dev/sdb bs=1M status=progress
 
-# 2. Create a raw LUKS2 container (whole device, not a partition)
+# 2. Create a raw LUKS2 container and format it (whole device, not a partition)
 sudo cryptsetup luksFormat --type luks2 /dev/sdb
+sudo cryptsetup luksOpen /dev/sdb sdb_crypt
+sudo mkfs.ext4 /dev/mapper/sdb_crypt
+sudo cryptsetup luksClose sdb_crypt
 
 # 3. Verify
 sudo blkid /dev/sdb
@@ -135,7 +138,12 @@ sudo ./velo lock --name sdb
 
 # 5. Access it via virtual device (physical disk stays locked and unreadable)
 sudo ./velo create --name sdb
-# Device appears at /dev/mapper/velo_sdb
+# Virtual device appears at /dev/mapper/velo_sdb
+
+# 6. Decrypt and mount the LUKS container from the virtual device
+sudo cryptsetup luksOpen /dev/mapper/velo_sdb my_data
+sudo mount /dev/mapper/my_data /mnt
+# Or simply open /dev/mapper/velo_sdb in your file manager (it will prompt for LUKS password)
 ```
 
 ## License
