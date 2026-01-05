@@ -99,7 +99,7 @@ Available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
  
 - **Header Masking**: Removes the LUKS2 header and metadata area.
 - **Secondary GPT Headers**: If found, the tool refuses to lock the disk to prevent forensic risk. Users must wipe the end of the disk manually if they want to reuse a previously partitioned drive.
-- **Memory-only virtual devices**: Decrypted headers are stored in RAM (`/dev/shm`), udev rules in `/run/udev`—everything is lost on reboot with no traces left on disk
+- **Memory-only virtual devices**: Decrypted headers are stored in RAM (`/dev/shm`), everything is lost on reboot with no traces left on disk
 
 > [!TIP]
 > For maximum security, use a **live Linux distro**. This eliminates any risk of RAM contents being written to swap or hibernation files on disk.
