@@ -116,9 +116,10 @@ func formatBytes(bytes uint64) string {
 	return fmt.Sprintf("%.1f %s", value, units[unitIndex])
 }
 
-// truncate shortens a string to maxLen, adding "..." if truncated
-func truncate(s string, maxLen int) string {
-	if len(s) <= maxLen {
+// truncate shortens a string to maxLen, adding "..." if truncated.
+// If skip is true, it returns the string as is.
+func truncate(s string, maxLen int, skip bool) string {
+	if skip || len(s) <= maxLen {
 		return s
 	}
 	if maxLen <= 3 {
@@ -136,7 +137,7 @@ func orDash(s string) string {
 }
 
 // printDisksTable prints all disks in a compact table format
-func printDisksTable(disks []*ghw.Disk) {
+func printDisksTable(disks []*ghw.Disk, verbose bool) {
 	// Column widths
 	const (
 		colName     = 12
@@ -170,12 +171,12 @@ func printDisksTable(disks []*ghw.Disk) {
 
 		// Print disk row
 		fmt.Printf("%-*s %-*s %*s  %-*s %-*s %-*s %-*s\n",
-			colName, truncate(disk.Name, colName),
-			colModel, truncate(orDash(disk.Model), colModel),
+			colName, truncate(disk.Name, colName, verbose),
+			colModel, truncate(orDash(disk.Model), colModel, verbose),
 			colSize, formatBytes(disk.SizeBytes),
-			colSerial, truncate(orDash(disk.SerialNumber), colSerial),
-			colWWN, truncate(orDash(disk.WWN), colWWN),
-			colType, truncate(diskType, colType),
+			colSerial, truncate(orDash(disk.SerialNumber), colSerial, verbose),
+			colWWN, truncate(orDash(disk.WWN), colWWN, verbose),
+			colType, truncate(diskType, colType, verbose),
 			colLockable, lockable)
 	}
 }
@@ -277,10 +278,12 @@ func main() {
 				return nil
 			}
 
-			printDisksTable(disks)
+			verbose, _ := cmd.Flags().GetBool("verbose")
+			printDisksTable(disks, verbose)
 			return nil
 		},
 	}
+	lsCmd.Flags().BoolP("verbose", "v", false, "Print full data without truncation")
 
 	var createCmd = &cobra.Command{
 		Use:   "create",
