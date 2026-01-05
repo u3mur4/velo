@@ -29,6 +29,17 @@ func getPassword(cmd *cobra.Command) (string, error) {
 		return "", fmt.Errorf("failed to read password: %w", err)
 	}
 
+	fmt.Print("Confirm password: ")
+	byteConfirm, err := term.ReadPassword(int(syscall.Stdin))
+	fmt.Println() // Add newline after password entry
+	if err != nil {
+		return "", fmt.Errorf("failed to read password confirmation: %w", err)
+	}
+
+	if string(bytePassword) != string(byteConfirm) {
+		return "", fmt.Errorf("passwords do not match")
+	}
+
 	return string(bytePassword), nil
 }
 
