@@ -35,8 +35,6 @@ make release_upx    # Highly compressed build (requires UPX)
 
 ## Usage
 
-All commands require root privileges.
-
 ### Commands
 
 | Command | Description |
