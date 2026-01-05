@@ -127,6 +127,7 @@ func Status(disk *ghw.Disk) (DeviceStatus, error) {
 
 func runBlkid(path string) (DeviceStatus, error) {
 	cmd := exec.Command("blkid", "-p", "-o", "export", path)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	output, err := cmd.CombinedOutput()
 	outputStr := string(output)
 
@@ -179,6 +180,7 @@ func GetLUKSHeaderSize(path string) (int64, error) {
 	Log.WithField("path", path).Debug("Detecting LUKS header size")
 
 	cmd := exec.Command("cryptsetup", "luksDump", path)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	output, err := cmd.CombinedOutput()
 	outputStr := string(output)
 

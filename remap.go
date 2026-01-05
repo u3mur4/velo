@@ -56,6 +56,7 @@ func Create(disk *ghw.Disk, password string) error {
 	table := fmt.Sprintf("%s\n%s", s1, s2)
 
 	dmsetupCmd := exec.Command("dmsetup", "create", virtualName, "--table", table)
+	dmsetupCmd.Env = append(os.Environ(), "LC_ALL=C")
 	if output, err := dmsetupCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("dmsetup create failed: %v, output: %s", err, string(output))
 	}
