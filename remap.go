@@ -60,9 +60,6 @@ func Create(disk *ghw.Disk, password string) error {
 		return fmt.Errorf("dmsetup create failed: %v, output: %s", err, string(output))
 	}
 
-	// 3. Partition mapping and visibility
-	_ = exec.Command("kpartx", "-av", fmt.Sprintf("/dev/mapper/%s", virtualName)).Run()
-
 	udevRule := fmt.Sprintf(`SUBSYSTEM=="block", KERNEL=="dm-*", ENV{DM_NAME}=="%s*", ENV{UDISKS_IGNORE}:="0", ENV{UDISKS_PRESENTATION_HIDE}:="0", ENV{UDISKS_SYSTEM}:="0", ENV{UDISKS_AUTO}:="1"`, virtualName)
 	rulePath := fmt.Sprintf("/run/udev/rules.d/99-zz-velo-%s.rules", disk.Name)
 	_ = os.WriteFile(rulePath, []byte(udevRule), 0644)
@@ -76,10 +73,9 @@ func Create(disk *ghw.Disk, password string) error {
 func Remove(disk *ghw.Disk) error {
 	Log.WithField("disk", disk.Name).Info("Removing virtual disk")
 	virtualName := fmt.Sprintf("velo_%s", disk.Name)
-	mapperPath := fmt.Sprintf("/dev/mapper/%s", virtualName)
 
 	_ = os.Remove(fmt.Sprintf("/run/udev/rules.d/99-zz-velo-%s.rules", disk.Name))
-	_ = exec.Command("kpartx", "-d", mapperPath).Run()
+
 	_ = exec.Command("dmsetup", "remove", virtualName).Run()
 
 	// Detach loops for data
