@@ -110,55 +110,73 @@ func formatBytes(bytes uint64) string {
 	}
 
 	if unitIndex == 0 {
-		return fmt.Sprintf("%d %s", int64(value), units[unitIndex])
+		return fmt.Sprintf("%d B", int64(value))
 	}
-	return fmt.Sprintf("%.2f %s", value, units[unitIndex])
+	return fmt.Sprintf("%.1f %s", value, units[unitIndex])
 }
 
-// printDiskWithPartitions prints disk info and partitions in a tree format
-func printDiskWithPartitions(disk *ghw.Disk) {
-	// Print disk header
-	fmt.Printf("├─ Disk: %s\n", disk.Name)
-	fmt.Printf("│  ├─ Model: %s\n", disk.Model)
-	fmt.Printf("│  ├─ WWN: %s\n", disk.WWN)
-	fmt.Printf("│  ├─ Serial Number: %s\n", disk.SerialNumber)
-	fmt.Printf("│  ├─ Size: %s (%d bytes)\n", formatBytes(disk.SizeBytes), disk.SizeBytes)
-	fmt.Printf("│  ├─ Vendor: %s\n", disk.Vendor)
-	fmt.Printf("│  ├─ Drive Type: %s\n", disk.DriveType)
-	fmt.Printf("│  ├─ Removable: %v\n", disk.IsRemovable)
-	fmt.Printf("│  ├─ Physical Block Size: %d bytes\n", disk.PhysicalBlockSizeBytes)
-	fmt.Printf("│  ├─ Bus Path: %s\n", disk.BusPath)
-
-	// Print partitions
-	if len(disk.Partitions) == 0 {
-		fmt.Printf("│  └─ Partitions: None\n")
-	} else {
-		fmt.Printf("│  └─ Partitions:\n")
-		for i, partition := range disk.Partitions {
-			isLast := i == len(disk.Partitions)-1
-			prefix := "│     ├─"
-			if isLast {
-				prefix = "│     └─"
-			}
-
-			fmt.Printf("%s Name: %s\n", prefix, partition.Name)
-
-			// Format partition details
-			subPrefix := "│     │  "
-			if isLast {
-				subPrefix = "│        "
-			}
-
-			fmt.Printf("%s├─ Label: %s\n", subPrefix, partition.Label)
-			fmt.Printf("%s├─ Mount Point: %s\n", subPrefix, partition.MountPoint)
-			fmt.Printf("%s├─ Size: %s (%d bytes)\n", subPrefix, formatBytes(partition.SizeBytes), partition.SizeBytes)
-			fmt.Printf("%s├─ Type: %s\n", subPrefix, partition.Type)
-			fmt.Printf("%s├─ UUID: %s\n", subPrefix, partition.UUID)
-			fmt.Printf("%s├─ Filesystem Label: %s\n", subPrefix, partition.FilesystemLabel)
-			fmt.Printf("%s└─ Read Only: %v\n", subPrefix, partition.IsReadOnly)
-		}
+// truncate shortens a string to maxLen, adding "..." if truncated
+func truncate(s string, maxLen int) string {
+	if len(s) <= maxLen {
+		return s
 	}
-	fmt.Println()
+	if maxLen <= 3 {
+		return s[:maxLen]
+	}
+	return s[:maxLen-3] + "..."
+}
+
+// orDash returns "-" if s is empty
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// printDisksTable prints all disks in a compact table format
+func printDisksTable(disks []*ghw.Disk) {
+	// Column widths
+	const (
+		colName     = 12
+		colModel    = 24
+		colSize     = 10
+		colSerial   = 18
+		colWWN      = 18
+		colType     = 8
+		colLockable = 8
+	)
+
+	// Header
+	fmt.Printf("%-*s %-*s %*s  %-*s %-*s %-*s %-*s\n",
+		colName, "NAME",
+		colModel, "MODEL",
+		colSize, "SIZE",
+		colSerial, "SERIAL",
+		colWWN, "WWN",
+		colType, "TYPE",
+		colLockable, "LOCKABLE")
+
+	for _, disk := range disks {
+		// Check if disk is lockable
+		lockable := "✓"
+		if err := velo.CheckForensicSafety(disk); err != nil {
+			lockable = "✗"
+		}
+
+		// Get disk type (HDD, SSD, etc.)
+		diskType := disk.DriveType.String()
+
+		// Print disk row
+		fmt.Printf("%-*s %-*s %*s  %-*s %-*s %-*s %-*s\n",
+			colName, truncate(disk.Name, colName),
+			colModel, truncate(orDash(disk.Model), colModel),
+			colSize, formatBytes(disk.SizeBytes),
+			colSerial, truncate(orDash(disk.SerialNumber), colSerial),
+			colWWN, truncate(orDash(disk.WWN), colWWN),
+			colType, truncate(diskType, colType),
+			colLockable, lockable)
+	}
 }
 
 func main() {
@@ -245,7 +263,7 @@ func main() {
 	var lsCmd = &cobra.Command{
 		Use:   "ls",
 		Short: "List all disks",
-		Long:  `List all disks in the system with their partitions and detailed information.`,
+		Long:  `List all disks in the system with their partitions in a compact table format.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			disks, err := velo.All()
 			if err != nil {
@@ -257,20 +275,7 @@ func main() {
 				return nil
 			}
 
-			fmt.Println("System Disks:")
-			fmt.Println()
-
-			for i, disk := range disks {
-				if i == len(disks)-1 {
-					// Last disk
-					fmt.Printf("└─ ")
-					printDiskWithPartitions(disk)
-				} else {
-					fmt.Printf("├─ ")
-					printDiskWithPartitions(disk)
-				}
-			}
-
+			printDisksTable(disks)
 			return nil
 		},
 	}
