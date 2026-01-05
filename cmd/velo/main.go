@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"syscall"
 
 	"gitea.morix.site/velo"
@@ -186,7 +187,8 @@ func main() {
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			velo.InitLog(logLevel)
 
-			if !velo.IsRoot() {
+			notRequiresRootCmds := []string{"ls"}
+			if !velo.IsRoot() && !slices.Contains(notRequiresRootCmds, cmd.Name()) {
 				return fmt.Errorf("this command must be run as root")
 			}
 			return velo.CheckDependencies()
