@@ -162,10 +162,8 @@ func printDisksTable(disks []*ghw.Disk, verbose bool) {
 	for _, disk := range disks {
 		// Check if disk is lockable
 		lockable := "✓"
-		if err := velo.CheckForensicSafety(disk); err != nil {
-			lockable = "✗"
-		}
-		if status, err := velo.Status(disk); err == nil && !(status.HasSignature && status.Type == "crypto_LUKS") {
+		hasSig, err := velo.HasLUKS2SignatureOnDisk(disk)
+		if err != nil || !hasSig {
 			lockable = "✗"
 		}
 
@@ -188,8 +186,8 @@ func main() {
 	var logLevel string
 	var rootCmd = &cobra.Command{
 		Use:   "velo",
-		Short: "Obfuscate LUKS2 headers for plausible deniability",
-		Long:  "velo (Latin: to veil, cover, hide) is a tool designed to protect your data by obfuscating LUKS2 encryption headers. By encrypting the first 4MiB of a disk, velo makes it indistinguishable from random noise, providing plausible deniability against forensic tools.",
+		Short: "Encrypt LUKS2 headers for plausible deniability",
+		Long:  "velo (Latin: to veil, cover, hide) is a tool designed to protect your data by encrypting LUKS2 encryption headers. By encrypting the first 4MiB of a disk, velo makes it indistinguishable from random noise, providing plausible deniability against forensic tools.",
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			velo.InitLog(logLevel)
 
@@ -209,7 +207,7 @@ func main() {
 
 	var lockCmd = &cobra.Command{
 		Use:          "lock",
-		Short:        "Obfuscate a disk by encrypting its headers",
+		Short:        "Encrypt a disk by encrypting its headers",
 		Long:         "Encrypt the first 4MiB of the specified disk in-place using AES-256-CTR. This removes the LUKS2 signature, making the disk appear as random noise (statistically identical to a wiped drive).",
 		SilenceUsage: true,
 		Run: func(cmd *cobra.Command, args []string) {
@@ -231,7 +229,7 @@ func main() {
 
 	var unlockCmd = &cobra.Command{
 		Use:   "unlock",
-		Short: "De-obfuscate a disk by decrypting its headers",
+		Short: "Decrypt a disk by decrypting its headers",
 		Long:  "Decrypt the first 4MiB of the specified disk in-place, restoring the original LUKS2 headers. This makes the encrypted volume detectable by standard system tools again.",
 		Run: func(cmd *cobra.Command, args []string) {
 			disk, err := getDiskFromCommand(cmd)
@@ -252,8 +250,8 @@ func main() {
 
 	var toggleCmd = &cobra.Command{
 		Use:   "toggle",
-		Short: "Toggle between locked and unlocked state",
-		Long:  "Detect the current state of the disk (obfuscated or de-obfuscated) based on its signature and switch to the opposite state.",
+		Short: "Toggle between encrypted and decrypted state",
+		Long:  "Detect the current state of the disk (encrypted or decrypted) based on its signature and switch to the opposite state.",
 		Run: func(cmd *cobra.Command, args []string) {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
@@ -295,8 +293,8 @@ func main() {
 
 	var createCmd = &cobra.Command{
 		Use:   "create",
-		Short: "Create a virtual device with de-obfuscated headers",
-		Long:  "Create a virtual device mapper (appearing at /dev/mapper/velo_{name}) that exposes the de-obfuscated headers without modifying the physical disk. Decrypted headers are stored in RAM (/dev/shm) for forensic safety.",
+		Short: "Create a virtual device with decrypted headers",
+		Long:  "Create a virtual device mapper (appearing at /dev/mapper/velo_{name}) that exposes the decrypted headers without modifying the physical disk.",
 		Run: func(cmd *cobra.Command, args []string) {
 			disk, err := getDiskFromCommand(cmd)
 			exitIfError(err)
@@ -347,7 +345,7 @@ func main() {
 		cmd.Flags().String("wwn", "", "Disk WWN (World Wide Name)")
 		cmd.Flags().String("serial", "", "Disk serial number")
 		cmd.Flags().Bool("skip-confirm", false, "Skip confirmation prompt")
-		cmd.Flags().StringP("password", "p", "", "Password for obfuscation")
+		cmd.Flags().StringP("password", "p", "", "Password for encryption")
 	}
 
 	if err := rootCmd.Execute(); err != nil {

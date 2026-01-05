@@ -41,12 +41,6 @@ func Lock(disk *ghw.Disk, password string) error {
 		"disk": disk.Name,
 	}).Info("Locking disk")
 
-	// Strict Forensic Safety Check
-	if err := CheckForensicSafety(disk); err != nil {
-		Log.WithError(err).Error("Locking blocked for forensic safety")
-		return err
-	}
-
 	// 1. Prepare Header (automatically detects size for locking)
 	headerData, err := prepareRegion(disk, 0, password, false)
 	if err != nil {
@@ -68,7 +62,7 @@ func Unlock(disk *ghw.Disk, password string) error {
 	return WriteRegion(disk, 0, headerData)
 }
 
-// GetUnveiledHeader probes, detects, and returns the de-obfuscated LUKS header.
+// GetUnveiledHeader probes, detects, and returns the decrypted LUKS header.
 // It handles headers of any size (probes 16MB first, then re-fetches exact size).
 func GetUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 	// 1. Initial Probe (16MB)
@@ -105,14 +99,14 @@ func GetUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 	return data[:realSize], nil
 }
 
-// Toggle toggles the obfuscation state of the disk.
+// Toggle toggles the encrypted state of the disk.
 func Toggle(disk *ghw.Disk, password string) error {
-	status, err := Status(disk)
+	hasSig, err := HasLUKS2SignatureOnDisk(disk)
 	if err != nil {
 		return err
 	}
 
-	if status.HasSignature {
+	if hasSig {
 		return Lock(disk, password)
 	}
 	return Unlock(disk, password)
@@ -143,20 +137,16 @@ func prepareRegion(disk *ghw.Disk, size int, password string, reveal bool) ([]by
 	}
 
 	// Verify signature
-	hasSig, err := HasSignature(transformedData)
-	if err != nil {
-		Log.WithError(err).Warn("Signature verification failed")
-	} else {
-		if reveal && !hasSig {
-			err := fmt.Errorf("sanity check failed: de-obfuscated data does NOT contain a valid signature (wrong password or not locked?)")
-			Log.WithError(err).Warn("Cannot reveal signature")
-			return nil, err
-		}
-		if !reveal && hasSig {
-			err := fmt.Errorf("sanity check failed: data STILL contains a valid signature after obfuscation")
-			Log.WithError(err).Warn("Cannot hide signature")
-			return nil, err
-		}
+	hasSig := HasLUKS2Signature(transformedData)
+	if reveal && !hasSig {
+		err := fmt.Errorf("sanity check failed: decrypted data does NOT contain a valid signature (wrong password or not encrypted?)")
+		Log.WithError(err).Warn("Cannot reveal signature")
+		return nil, err
+	}
+	if !reveal && hasSig {
+		err := fmt.Errorf("sanity check failed: data STILL contains a valid signature after encryption")
+		Log.WithError(err).Warn("Cannot hide signature")
+		return nil, err
 	}
 
 	return transformedData, nil

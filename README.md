@@ -4,21 +4,18 @@
 
 ## Why velo?
 
-LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tools can easily detect encrypted volumes by their headers. `velo` solves this by obfuscating the encryption signature, making your disk indistinguishable from random noise (statistically identical to a drive that has undergone a random secure wipe). Similar to VeraCrypt's hidden volume feature, it provides **plausible deniability**: there's no evidence that encryption exists at all.
+LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tools can easily detect encrypted volumes by their headers. `velo` solves this by encrypting the LUKS header in-place, making your disk indistinguishable from random noise (statistically identical to a drive that has undergone a random secure wipe). Similar to VeraCrypt's hidden volume feature, it provides **plausible deniability**: there's no evidence that encryption exists at all.
 
 ## Features
 
-- **Hardware Obfuscation**: Encrypts the LUKS header in-place
-- **Virtual Remapping**: Access de-obfuscated data via `/dev/mapper/velo_{disk_name}` without modifying the physical disk
-- **AES-256-CTR Encryption**: With zero-storage salt derived from disk metadata (Serial Number + WWN)
-- **Forensic Safety**: Enforces strict policies to ensure "Total Deniability"
+- **Hardware Encryption**: Encrypts the LUKS header in-place using AES-256-CTR with zero-storage salt derived from disk metadata (Serial Number + WWN)
+- **Virtual Remapping**: Access data via `/dev/mapper/velo_{disk_name}` without modifying the physical disk
 
 ## Installation
 
 ### Prerequisites
 
 Requires root privileges and the following tools:
-- `blkid`
 - `dmsetup`
 - `cryptsetup`
 
@@ -40,10 +37,10 @@ make release_upx    # Highly compressed build (requires UPX)
 | Command | Description |
 |---------|-------------|
 | `ls` | List all disks |
-| `lock` | Obfuscate a disk (encrypt headers) |
-| `unlock` | De-obfuscate a disk (decrypt headers) |
-| `toggle` | Toggle between locked/unlocked state based on current signature |
-| `create` | Create a virtual device with de-obfuscated headers in RAM |
+| `lock` | Encrypt the LUKS header in-place |
+| `unlock` | Decrypt the LUKS header |
+| `toggle` | Toggle between encrypted/decrypted state based on current signature |
+| `create` | Create a virtual device with decrypted headers in RAM |
 | `remove` | Remove a virtual device |
 
 ### Examples
@@ -96,7 +93,6 @@ Available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
 ### Forensic Protection
  
 - **Header Masking**: Removes the LUKS2 header and metadata area.
-- **Secondary GPT Headers**: If found, the tool refuses to lock the disk to prevent forensic risk. Users must wipe the end of the disk manually if they want to reuse a previously partitioned drive.
 - **Memory-only virtual devices**: Decrypted headers are stored in RAM (`/dev/shm`), everything is lost on reboot with no traces left on disk
 
 > [!TIP]
@@ -109,16 +105,11 @@ Available for `lock`, `unlock`, `toggle`, `create`, and `remove`:
 
 **Allowed targets:**
 - Raw LUKS2 disks (no partition table)
-- Disks with no identifiable signatures (wiped/empty)
-
-**Blocked targets:**
-- Partitioned disks (GPT/MBR) — partition tables leak metadata
-- Regular filesystems (ext4, NTFS, etc.) — backup superblocks exist mid-disk
 
 ### Creating a Compatible Device
 
 ```bash
-# 1. Wipe the disk (recommended)
+# 1. Wipe the disk (recommended) to remove any old signatures and residual data
 sudo dd if=/dev/urandom of=/dev/sdb bs=1M status=progress
 
 # 2. Create a raw LUKS2 container and format it (whole device, not a partition)
@@ -128,8 +119,7 @@ sudo mkfs.ext4 /dev/mapper/sdb_crypt
 sudo cryptsetup luksClose sdb_crypt
 
 # 3. Verify
-sudo blkid /dev/sdb
-# Output: /dev/sdb: TYPE="crypto_LUKS" ...
+sudo cryptsetup luksDump /dev/sdb
 
 # 4. Lock it
 sudo ./velo lock --name sdb

@@ -15,7 +15,7 @@ func Create(disk *ghw.Disk, password string) error {
 	// 0. Ensure a clean slate
 	_ = Remove(disk)
 
-	// Prepare de-obfuscated regions
+	// Prepare decrypted regions
 	headerData, err := GetUnveiledHeader(disk, password)
 	if err != nil {
 		return err

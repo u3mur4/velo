@@ -66,109 +66,20 @@ func Find(opts FilterOptions) (*ghw.Disk, error) {
 	return possibleDisks[0], nil
 }
 
-type DeviceStatus struct {
-	HasSignature bool
-	Type         string
-	Details      string
-}
-
-// CheckForensicSafety verifies if a disk is safe for "Total Deniability" locking.
-// It only allows raw LUKS2 devices or devices with no known signatures.
-// Partitioned disks and regular filesystems are blocked to prevent metadata leakage.
-func CheckForensicSafety(disk *ghw.Disk) error {
-	status, err := Status(disk)
-	if err != nil {
-		return err
+// HasLUKS2Signature checks if the data starts with the LUKS2 magic string and version.
+func HasLUKS2Signature(data []byte) bool {
+	if len(data) < 8 {
+		return false
 	}
 
-	// 1. Block Partition Tables (GPT/MBR)
-	if strings.Contains(status.Details, "PTTYPE=") {
-		ptype := parseBlkidValue(status.Details, "PTTYPE")
-		return fmt.Errorf("forensic risk: partition table detected (%s). locking partitioned disks leaks metadata and partition offsets", ptype)
+	// LUKS magic: 'L', 'U', 'K', 'S', 0xBA, 0xBE
+	magic := []byte{0x4C, 0x55, 0x4B, 0x53, 0xBA, 0xBE}
+	if !slices.Equal(data[:6], magic) {
+		return false
 	}
 
-	// 2. Block regular filesystems
-	if status.HasSignature {
-		if status.Type != "crypto_LUKS" {
-			return fmt.Errorf("forensic risk: unencrypted filesystem or signature detected (%s). filesystems leak backup metadata (superblocks) in the middle of the disk", status.Type)
-		}
-	}
-
-	// 3. Secondary check: ensure ghw doesn't see partitions either
-	if len(disk.Partitions) > 0 {
-		return fmt.Errorf("forensic risk: device has %d active partitions. only raw (non-partitioned) devices are forensically safe", len(disk.Partitions))
-	}
-
-	// 4. Ghost GPT Check: Scan the end of the disk for a Secondary GPT Header
-	// The Secondary GPT header is located in the last sector (LBA -1).
-	// We read the last 512 bytes to check for the "EFI PART" signature.
-	tailSize := 512
-	tailOffset := int64(disk.SizeBytes) - int64(tailSize)
-	tailData, err := ReadRegion(disk, tailOffset, tailSize)
-	if err != nil {
-		Log.WithError(err).Warn("Failed to read disk tail for Ghost GPT check")
-		// We don't block here because read failures might be due to other reasons,
-		// but we log it. In a strict mode, we might want to block.
-	} else {
-		// "EFI PART" signature in ASCII
-		efiPartSig := []byte{0x45, 0x46, 0x49, 0x20, 0x50, 0x41, 0x52, 0x54}
-		if len(tailData) >= 8 && slices.Equal(tailData[:8], efiPartSig) {
-			return fmt.Errorf("forensic risk: secondary GPT header detected at end of disk. this 'Ghost GPT' reveals the disk was previously partitioned.\n\nTo fix this, wipe the end of the disk:\n  sudo dd if=/dev/zero of=/dev/%s bs=512 seek=$(( $(blockdev --getsz /dev/%s) - 1 )) count=1", disk.Name, disk.Name)
-		}
-	}
-
-	return nil
-}
-
-func Status(disk *ghw.Disk) (DeviceStatus, error) {
-	Log.WithField("disk", disk.Name).Debug("Probing device status")
-	return runBlkid(fmt.Sprintf("/dev/%s", disk.Name))
-}
-
-func runBlkid(path string) (DeviceStatus, error) {
-	cmd := exec.Command("blkid", "-p", "-o", "export", path)
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	output, err := cmd.CombinedOutput()
-	outputStr := string(output)
-
-	if err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
-			if exitError.ExitCode() == 2 {
-				return DeviceStatus{
-					HasSignature: false,
-					Type:         "Unknown/Garbage",
-					Details:      "No known signatures found",
-				}, nil
-			}
-		}
-		return DeviceStatus{}, fmt.Errorf("blkid failed: %w, output: %s", err, outputStr)
-	}
-
-	// Parsing the output to find what it is
-	// Output looks like: TYPE=ext4 or PTTYPE=gpt
-	fsType := "Unknown Signature"
-	if strings.Contains(outputStr, "TYPE=") {
-		fsType = parseBlkidValue(outputStr, "TYPE")
-	} else if strings.Contains(outputStr, "PTTYPE=") {
-		fsType = "Partition Table (" + parseBlkidValue(outputStr, "PTTYPE") + ")"
-	}
-
-	return DeviceStatus{
-		HasSignature: true,
-		Type:         fsType,
-		Details:      outputStr,
-	}, nil
-}
-
-// Helper to extract value from KEY=Value string
-func parseBlkidValue(output, key string) string {
-	lines := strings.Split(output, "\n")
-	for _, line := range lines {
-		if strings.HasPrefix(line, key+"=") {
-			return strings.TrimPrefix(line, key+"=")
-		}
-	}
-	return ""
+	// Version 2: 0x00, 0x02
+	return data[6] == 0x00 && data[7] == 0x02
 }
 
 const (
@@ -252,28 +163,13 @@ func GetLUKSHeaderSize(path string) (int64, error) {
 	return 0, fmt.Errorf("could not find data segment offset in luksDump output")
 }
 
-func HasSignature(data []byte) (bool, error) {
-	if len(data) == 0 {
-		return false, nil
-	}
-
-	// Create a temporary file in shm to check signature
-	tmpFile, err := os.CreateTemp("/dev/shm", "velo-verify-*.tmp")
+// HasLUKS2SignatureOnDisk reads the first 8 bytes of the disk and checks for LUKS2 signature.
+func HasLUKS2SignatureOnDisk(disk *ghw.Disk) (bool, error) {
+	data, err := ReadRegion(disk, 0, 8)
 	if err != nil {
 		return false, err
 	}
-	defer os.Remove(tmpFile.Name())
-	defer tmpFile.Close()
-
-	if _, err := tmpFile.Write(data); err != nil {
-		return false, err
-	}
-
-	status, err := runBlkid(tmpFile.Name())
-	if err != nil {
-		return false, err
-	}
-	return status.HasSignature, nil
+	return HasLUKS2Signature(data), nil
 }
 
 func ReadRegion(disk *ghw.Disk, offset int64, size int) ([]byte, error) {
