@@ -13,11 +13,6 @@ LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tool
 
 ## Installation
 
-### Prerequisites
-
-Requires root privileges and the following tools:
-- `cryptsetup`
-
 ### Building
 
 ```bash

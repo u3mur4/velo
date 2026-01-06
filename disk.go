@@ -1,11 +1,13 @@
 package velo
 
 import (
+	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jaypipes/ghw"
@@ -86,81 +88,75 @@ const (
 	DefaultHeaderSize = 16 * 1024 * 1024 // 16 MiB (default for modern LUKS2)
 )
 
-// GetLUKSHeaderSize runs cryptsetup luksDump and returns the data segment offset (header size).
+// GetLUKSHeaderSize parses the LUKS2 header and returns the data segment offset (header size).
 func GetLUKSHeaderSize(path string) (int64, error) {
 	Log.WithField("path", path).Debug("Detecting LUKS header size")
 
-	cmd := exec.Command("cryptsetup", "luksDump", path)
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	output, err := cmd.CombinedOutput()
-	outputStr := string(output)
-
+	f, err := os.Open(path)
 	if err != nil {
-		// Check if it's a "too small" error
-		// Example: Device /dev/shm/sdd.probe is too small. Need at least 37748736 bytes.
-		if strings.Contains(outputStr, "too small") && strings.Contains(outputStr, "Need at least") {
-			var required int64
-			// Use regex or simple parsing to find the number
-			lines := strings.Split(outputStr, "\n")
-			for _, line := range lines {
-				if strings.Contains(line, "Need at least") {
-					parts := strings.Fields(line)
-					for i, part := range parts {
-						if part == "least" && i+1 < len(parts) {
-							_, err := fmt.Sscanf(parts[i+1], "%d", &required)
-							if err == nil {
-								Log.WithField("required", required).Debug("Device too small, parsed required size")
-								return required, nil
-							}
-						}
-					}
-				}
-			}
-		}
-
-		err = fmt.Errorf("cryptsetup luksDump failed: %w, output: %s", err, outputStr)
-		Log.WithError(err).Error("Failed to detect LUKS header size")
 		return 0, err
 	}
+	defer f.Close()
 
-	lines := strings.Split(outputStr, "\n")
-	inDataSegments := false
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
+	// Read binary header (first 4096 bytes)
+	hdrBuf := make([]byte, 4096)
+	n, err := f.Read(hdrBuf)
+	if err != nil && err != io.EOF {
+		return 0, err
+	}
+	if n < 4096 {
+		// If file is smaller than 4096 bytes, it might be a probe file that was too small
+		// or just a truncated header.
+		return 0, fmt.Errorf("file too small for LUKS2 header: %d bytes", n)
+	}
 
-		if trimmed == "Data segments:" {
-			inDataSegments = true
-			continue
-		}
+	if !HasLUKS2Signature(hdrBuf) {
+		return 0, fmt.Errorf("not a valid LUKS2 device")
+	}
 
-		if inDataSegments && strings.HasPrefix(trimmed, "0: crypt") {
-			// Found the first segment, look for offset in following lines
-			continue
-		}
+	// LUKS2 header size is at offset 8 (uint64, big-endian)
+	hdrSize := binary.BigEndian.Uint64(hdrBuf[8:16])
+	Log.WithField("hdrSize", hdrSize).Debug("Parsed LUKS2 header size")
 
-		if inDataSegments && strings.HasPrefix(trimmed, "offset:") {
-			// Format: offset: 16777216 [bytes]
-			parts := strings.Fields(trimmed)
-			if len(parts) >= 2 {
-				var offset int64
-				_, err := fmt.Sscanf(parts[1], "%d", &offset)
-				if err != nil {
-					return 0, fmt.Errorf("failed to parse LUKS offset from: %s", trimmed)
-				}
-				Log.WithField("offset", offset).Debug("Detected LUKS header size")
-				return offset, nil
+	// JSON area starts at 4096 and usually spans multiple sectors.
+	// The binary header tells us exactly how large the header (binary + JSON) is.
+	// But let's just read the whole chunk up to hdrSize.
+	if hdrSize <= 4096 {
+		return 0, fmt.Errorf("invalid LUKS2 header size: %d", hdrSize)
+	}
+
+	jsonBuf := make([]byte, hdrSize-4096)
+	if _, err := f.ReadAt(jsonBuf, 4096); err != nil {
+		return 0, fmt.Errorf("failed to read LUKS2 JSON area: %w", err)
+	}
+
+	// Trim trailing null bytes from JSON
+	jsonStr := strings.TrimRight(string(jsonBuf), "\x00")
+
+	var metadata struct {
+		Segments map[string]struct {
+			Type   string `json:"type"`
+			Offset string `json:"offset"`
+		} `json:"segments"`
+	}
+
+	if err := json.Unmarshal([]byte(jsonStr), &metadata); err != nil {
+		return 0, fmt.Errorf("failed to parse LUKS2 JSON metadata: %w", err)
+	}
+
+	// Look for the "crypt" segment
+	for _, seg := range metadata.Segments {
+		if seg.Type == "crypt" {
+			offset, err := strconv.ParseInt(seg.Offset, 10, 64)
+			if err != nil {
+				return 0, fmt.Errorf("failed to parse LUKS2 segment offset: %w", err)
 			}
-		}
-
-		// If we hit another top-level section, we might have passed it
-		if inDataSegments && len(line) > 0 && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
-			if trimmed != "Data segments:" && !strings.HasPrefix(trimmed, "0:") {
-				// We probably passed the segment info
-			}
+			Log.WithField("offset", offset).Debug("Detected LUKS header size from JSON")
+			return offset, nil
 		}
 	}
 
-	return 0, fmt.Errorf("could not find data segment offset in luksDump output")
+	return 0, fmt.Errorf("could not find data segment offset in LUKS2 metadata")
 }
 
 // HasLUKS2SignatureOnDisk reads the first 8 bytes of the disk and checks for LUKS2 signature.
