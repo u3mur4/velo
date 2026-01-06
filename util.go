@@ -1,9 +1,7 @@
 package velo
 
 import (
-	"fmt"
 	"os"
-	"os/exec"
 	"path"
 )
 
@@ -18,15 +16,4 @@ func WriteBytesToDevShm(name string, data []byte) (string, error) {
 
 func IsRoot() bool {
 	return os.Geteuid() == 0
-}
-
-func CheckDependencies() error {
-	deps := []string{"cryptsetup"}
-	for _, dep := range deps {
-		_, err := exec.LookPath(dep)
-		if err != nil {
-			return fmt.Errorf("required dependency not found: %s", dep)
-		}
-	}
-	return nil
 }

@@ -195,7 +195,7 @@ func main() {
 			if !velo.IsRoot() && !slices.Contains(notRequiresRootCmds, cmd.Name()) {
 				return fmt.Errorf("this command must be run as root")
 			}
-			return velo.CheckDependencies()
+			return nil
 		},
 		Version: fmt.Sprintf("%s (commit: %s)", Version, Commit),
 	}
