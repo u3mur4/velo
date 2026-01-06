@@ -182,6 +182,10 @@ func printDisksTable(disks []*ghw.Disk, verbose bool) {
 	}
 }
 
+func IsRoot() bool {
+	return os.Geteuid() == 0
+}
+
 func main() {
 	var logLevel string
 	var rootCmd = &cobra.Command{
@@ -192,7 +196,7 @@ func main() {
 			velo.InitLog(logLevel)
 
 			notRequiresRootCmds := []string{"ls"}
-			if !velo.IsRoot() && !slices.Contains(notRequiresRootCmds, cmd.Name()) {
+			if !IsRoot() && !slices.Contains(notRequiresRootCmds, cmd.Name()) {
 				return fmt.Errorf("this command must be run as root")
 			}
 			return nil
