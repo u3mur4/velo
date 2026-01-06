@@ -30,10 +30,10 @@ type FilterOptions struct {
 }
 
 func Find(opts FilterOptions) (*ghw.Disk, error) {
-	Log.WithField("options", opts).Debug("Searching for disk matching criteria")
+	logger.WithField("options", opts).Debug("Searching for disk matching criteria")
 	disks, err := All()
 	if err != nil {
-		Log.WithError(err).Error("Failed to list disks")
+		logger.WithError(err).Error("Failed to list disks")
 		return nil, err
 	}
 
@@ -56,20 +56,20 @@ func Find(opts FilterOptions) (*ghw.Disk, error) {
 
 	if len(possibleDisks) == 0 {
 		err := fmt.Errorf("no disk found matching criteria")
-		Log.Warn(err)
+		logger.Warn(err)
 		return nil, err
 	} else if len(possibleDisks) > 1 {
 		err := fmt.Errorf("no unique disk found")
-		Log.Warn(err)
+		logger.Warn(err)
 		return nil, err
 	}
 
-	Log.WithField("disk", possibleDisks[0].Name).Debug("Found unique disk")
+	logger.WithField("disk", possibleDisks[0].Name).Debug("Found unique disk")
 	return possibleDisks[0], nil
 }
 
-// HasLUKS2Signature checks if the data starts with the LUKS2 magic string and version.
-func HasLUKS2Signature(data []byte) bool {
+// hasLUKS2Signature checks if the data starts with the LUKS2 magic string and version.
+func hasLUKS2Signature(data []byte) bool {
 	if len(data) < 8 {
 		return false
 	}
@@ -88,9 +88,9 @@ const (
 	DefaultHeaderSize = 16 * 1024 * 1024 // 16 MiB (default for modern LUKS2)
 )
 
-// GetLUKSHeaderSize parses the LUKS2 header and returns the data segment offset (header size).
-func GetLUKSHeaderSize(path string) (int64, error) {
-	Log.WithField("path", path).Debug("Detecting LUKS header size")
+// getLUKSHeaderSize parses the LUKS2 header and returns the data segment offset (header size).
+func getLUKSHeaderSize(path string) (int64, error) {
+	logger.WithField("path", path).Debug("Detecting LUKS header size")
 
 	f, err := os.Open(path)
 	if err != nil {
@@ -110,13 +110,13 @@ func GetLUKSHeaderSize(path string) (int64, error) {
 		return 0, fmt.Errorf("file too small for LUKS2 header: %d bytes", n)
 	}
 
-	if !HasLUKS2Signature(hdrBuf) {
+	if !hasLUKS2Signature(hdrBuf) {
 		return 0, fmt.Errorf("not a valid LUKS2 device")
 	}
 
 	// LUKS2 header size is at offset 8 (uint64, big-endian)
 	hdrSize := binary.BigEndian.Uint64(hdrBuf[8:16])
-	Log.WithField("hdrSize", hdrSize).Debug("Parsed LUKS2 header size")
+	logger.WithField("hdrSize", hdrSize).Debug("Parsed LUKS2 header size")
 
 	// JSON area starts at 4096 and usually spans multiple sectors.
 	// The binary header tells us exactly how large the header (binary + JSON) is.
@@ -151,7 +151,7 @@ func GetLUKSHeaderSize(path string) (int64, error) {
 			if err != nil {
 				return 0, fmt.Errorf("failed to parse LUKS2 segment offset: %w", err)
 			}
-			Log.WithField("offset", offset).Debug("Detected LUKS header size from JSON")
+			logger.WithField("offset", offset).Debug("Detected LUKS header size from JSON")
 			return offset, nil
 		}
 	}
@@ -161,15 +161,15 @@ func GetLUKSHeaderSize(path string) (int64, error) {
 
 // HasLUKS2SignatureOnDisk reads the first 8 bytes of the disk and checks for LUKS2 signature.
 func HasLUKS2SignatureOnDisk(disk *ghw.Disk) (bool, error) {
-	data, err := ReadRegion(disk, 0, 8)
+	data, err := readRegion(disk, 0, 8)
 	if err != nil {
 		return false, err
 	}
-	return HasLUKS2Signature(data), nil
+	return hasLUKS2Signature(data), nil
 }
 
-func ReadRegion(disk *ghw.Disk, offset int64, size int) ([]byte, error) {
-	Log.WithFields(logrus.Fields{
+func readRegion(disk *ghw.Disk, offset int64, size int) ([]byte, error) {
+	logger.WithFields(logrus.Fields{
 		"disk":   disk.Name,
 		"offset": offset,
 		"size":   size,
@@ -197,8 +197,8 @@ func ReadRegion(disk *ghw.Disk, offset int64, size int) ([]byte, error) {
 	return buf, nil
 }
 
-func WriteRegion(disk *ghw.Disk, offset int64, data []byte) error {
-	Log.WithFields(logrus.Fields{
+func writeRegion(disk *ghw.Disk, offset int64, data []byte) error {
+	logger.WithFields(logrus.Fields{
 		"disk":   disk.Name,
 		"offset": offset,
 		"size":   len(data),

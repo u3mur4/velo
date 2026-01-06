@@ -11,13 +11,13 @@ import (
 )
 
 func Create(disk *ghw.Disk, password string) error {
-	Log.WithField("disk", disk.Name).Info("Starting virtual disk creation")
+	logger.WithField("disk", disk.Name).Info("Starting virtual disk creation")
 
 	// 0. Ensure a clean slate
 	_ = Remove(disk)
 
 	// Prepare decrypted regions
-	headerData, err := GetUnveiledHeader(disk, password)
+	headerData, err := getUnveiledHeader(disk, password)
 	if err != nil {
 		return err
 	}
@@ -31,7 +31,7 @@ func Create(disk *ghw.Disk, password string) error {
 	}()
 
 	// 1. Write headers to shm and attach loop devices
-	headerPath, err := WriteBytesToDevShm(disk.Name+".header", headerData)
+	headerPath, err := writeBytesToDevShm(disk.Name+".header", headerData)
 	if err != nil {
 		return err
 	}
@@ -70,13 +70,13 @@ func Create(disk *ghw.Disk, password string) error {
 }
 
 func Remove(disk *ghw.Disk) error {
-	Log.WithField("disk", disk.Name).Info("Removing virtual disk")
+	logger.WithField("disk", disk.Name).Info("Removing virtual disk")
 	virtualName := getVirtualName(disk.Name)
 
 	var errs []error
 
 	if err := devmapper.Remove(virtualName); err != nil {
-		Log.WithError(err).WithField("disk", disk.Name).Info("devmapper remove failed")
+		logger.WithError(err).WithField("disk", disk.Name).Info("devmapper remove failed")
 		errs = append(errs, err)
 	}
 
@@ -88,7 +88,7 @@ func Remove(disk *ghw.Disk) error {
 		if devices, err := losetup.FindAssociatedForFile(path); err == nil {
 			for _, dev := range devices {
 				if err := dev.Detach(); err != nil {
-					Log.WithError(err).WithField("disk", disk.Name).Error("losetup detach failed")
+					logger.WithError(err).WithField("disk", disk.Name).Error("losetup detach failed")
 					errs = append(errs, err)
 				}
 			}
@@ -96,7 +96,7 @@ func Remove(disk *ghw.Disk) error {
 
 		if err := os.Remove(path); err != nil {
 			if !os.IsNotExist(err) {
-				Log.WithError(err).WithField("disk", disk.Name).Error("os remove failed")
+				logger.WithError(err).WithField("disk", disk.Name).Error("os remove failed")
 				errs = append(errs, err)
 			}
 		}

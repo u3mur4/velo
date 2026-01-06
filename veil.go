@@ -17,7 +17,7 @@ func transform(disk *ghw.Disk, data []byte, password string) ([]byte, error) {
 	}
 
 	metadataSalt := disk.SerialNumber + disk.WWN
-	Log.WithFields(logrus.Fields{
+	logger.WithFields(logrus.Fields{
 		"disk": disk.Name,
 		"algo": "aes",
 	}).Debug("Applying data transformation")
@@ -37,7 +37,7 @@ func transform(disk *ghw.Disk, data []byte, password string) ([]byte, error) {
 }
 
 func Lock(disk *ghw.Disk, password string) error {
-	Log.WithFields(logrus.Fields{
+	logger.WithFields(logrus.Fields{
 		"disk": disk.Name,
 	}).Info("Locking disk")
 
@@ -46,25 +46,25 @@ func Lock(disk *ghw.Disk, password string) error {
 	if err != nil {
 		return err
 	}
-	return WriteRegion(disk, 0, headerData)
+	return writeRegion(disk, 0, headerData)
 }
 
 func Unlock(disk *ghw.Disk, password string) error {
-	Log.WithFields(logrus.Fields{
+	logger.WithFields(logrus.Fields{
 		"disk": disk.Name,
 	}).Info("Unlocking disk")
 
-	headerData, err := GetUnveiledHeader(disk, password)
+	headerData, err := getUnveiledHeader(disk, password)
 	if err != nil {
 		return err
 	}
 
-	return WriteRegion(disk, 0, headerData)
+	return writeRegion(disk, 0, headerData)
 }
 
-// GetUnveiledHeader probes, detects, and returns the decrypted LUKS header.
+// getUnveiledHeader probes, detects, and returns the decrypted LUKS header.
 // It handles headers of any size (probes 16MB first, then re-fetches exact size).
-func GetUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
+func getUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 	// 1. Initial Probe (16MB)
 	data, err := prepareRegion(disk, DefaultHeaderSize, password, true)
 	if err != nil {
@@ -72,11 +72,11 @@ func GetUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 	}
 
 	// 2. Detect Real Header Size from probe data
-	tmpPath, err := WriteBytesToDevShm(disk.Name+".probe", data)
+	tmpPath, err := writeBytesToDevShm(disk.Name+".probe", data)
 	if err != nil {
 		return nil, err
 	}
-	realSize, detectErr := GetLUKSHeaderSize(tmpPath)
+	realSize, detectErr := getLUKSHeaderSize(tmpPath)
 	os.Remove(tmpPath)
 
 	if detectErr != nil {
@@ -86,7 +86,7 @@ func GetUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 	// 3. Re-read if necessary
 	// If the detected size is larger than our probe, we must re-fetch the whole thing
 	if realSize > int64(len(data)) {
-		Log.WithFields(logrus.Fields{
+		logger.WithFields(logrus.Fields{
 			"probe":    len(data),
 			"required": realSize,
 		}).Info("Header exceeds probe size, re-fetching exact region")
@@ -117,35 +117,35 @@ func Toggle(disk *ghw.Disk, password string) error {
 // reveal: true if we expect a valid signature after transformation (unlocking).
 func prepareRegion(disk *ghw.Disk, size int, password string, reveal bool) ([]byte, error) {
 	if size == 0 && !reveal {
-		headerSize, err := GetLUKSHeaderSize(fmt.Sprintf("/dev/%s", disk.Name))
+		headerSize, err := getLUKSHeaderSize(fmt.Sprintf("/dev/%s", disk.Name))
 		if err != nil {
 			return nil, err
 		}
 		size = int(headerSize)
 	}
 
-	data, err := ReadRegion(disk, 0, size)
+	data, err := readRegion(disk, 0, size)
 	if err != nil {
-		Log.WithError(err).Error("Failed to read disk region")
+		logger.WithError(err).Error("Failed to read disk region")
 		return nil, err
 	}
 
 	transformedData, err := transform(disk, data, password)
 	if err != nil {
-		Log.WithError(err).Error("Failed to transform data")
+		logger.WithError(err).Error("Failed to transform data")
 		return nil, err
 	}
 
 	// Verify signature
-	hasSig := HasLUKS2Signature(transformedData)
+	hasSig := hasLUKS2Signature(transformedData)
 	if reveal && !hasSig {
 		err := fmt.Errorf("sanity check failed: decrypted data does NOT contain a valid signature (wrong password or not encrypted?)")
-		Log.WithError(err).Warn("Cannot reveal signature")
+		logger.WithError(err).Warn("Cannot reveal signature")
 		return nil, err
 	}
 	if !reveal && hasSig {
 		err := fmt.Errorf("sanity check failed: data STILL contains a valid signature after encryption")
-		Log.WithError(err).Warn("Cannot hide signature")
+		logger.WithError(err).Warn("Cannot hide signature")
 		return nil, err
 	}
 

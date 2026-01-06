@@ -6,18 +6,18 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-var Log = logrus.New()
+var logger = logrus.New()
 
 func InitLog(levelStr string) {
-	Log.SetFormatter(&logrus.TextFormatter{
+	logger.SetFormatter(&logrus.TextFormatter{
 		FullTimestamp: true,
 	})
-	Log.SetOutput(os.Stderr)
+	logger.SetOutput(os.Stderr)
 
 	level, err := logrus.ParseLevel(levelStr)
 	if err != nil {
-		Log.Warnf("Invalid log level '%s', defaulting to 'warning'", levelStr)
+		logger.Warnf("Invalid log level '%s', defaulting to 'warning'", levelStr)
 		level = logrus.WarnLevel
 	}
-	Log.SetLevel(level)
+	logger.SetLevel(level)
 }
