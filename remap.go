@@ -76,7 +76,7 @@ func Remove(disk *ghw.Disk) error {
 	var errs []error
 
 	if err := devmapper.Remove(virtualName); err != nil {
-		Log.WithError(err).WithField("disk", disk.Name).Error("devmapper remove failed")
+		Log.WithError(err).WithField("disk", disk.Name).Info("devmapper remove failed")
 		errs = append(errs, err)
 	}
 
