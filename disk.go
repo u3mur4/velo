@@ -15,6 +15,7 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+// AllDisk returns a list of all block devices detected on the system.
 func AllDisk() ([]*ghw.Disk, error) {
 	info, err := ghw.Block()
 	if err != nil {
@@ -24,12 +25,15 @@ func AllDisk() ([]*ghw.Disk, error) {
 	return info.Disks, nil
 }
 
+// DiskFilterOptions defines criteria for finding a specific disk.
 type DiskFilterOptions struct {
-	Name         string
-	WWN          string
-	SerialNumber string
+	Name         string // Name of the disk (e.g., "sdb")
+	WWN          string // World Wide Name of the disk
+	SerialNumber string // Serial number of the disk
 }
 
+// FindDisk searches for a unique disk that matches the provided filter options.
+// It returns an error if no disk or multiple disks match the criteria.
 func FindDisk(opts DiskFilterOptions) (*ghw.Disk, error) {
 	logger.WithField("options", opts).Debug("Searching for disk matching criteria")
 	disks, err := AllDisk()
@@ -175,10 +179,12 @@ func ParseLUKSHeaderSize(data []byte) (int64, error) {
 	return 0, fmt.Errorf("could not find data segment offset in LUKS2 metadata")
 }
 
+// IsLockable checks if the given disk can be locked (i.e., it has a LUKS2 signature).
 func IsLockable(disk *ghw.Disk) (bool, error) {
 	return hasLUKS2SignatureOnDisk(disk)
 }
 
+// GetDevicePath returns the absolute path to the device node (e.g., "/dev/sdb").
 func GetDevicePath(disk *ghw.Disk) string {
 	return filepath.Join("/dev", disk.Name)
 }

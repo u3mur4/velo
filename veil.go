@@ -35,6 +35,7 @@ func crypt(disk *ghw.Disk, data []byte, password string) ([]byte, error) {
 	return out, nil
 }
 
+// Lock obfuscates the LUKS2 signature on the disk by encrypting the header area.
 func Lock(disk *ghw.Disk, password string) error {
 	logger.WithFields(logrus.Fields{
 		"disk": disk.Name,
@@ -69,6 +70,7 @@ func Lock(disk *ghw.Disk, password string) error {
 	return writeRegion(disk, 0, encryptedData)
 }
 
+// Unlock restores the LUKS2 signature on the disk by decrypting the header area.
 func Unlock(disk *ghw.Disk, password string) error {
 	logger.WithFields(logrus.Fields{
 		"disk": disk.Name,
@@ -131,7 +133,7 @@ func getUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 	return decryptedData, nil
 }
 
-// Toggle toggles the encrypted state of the disk.
+// Toggle locks or unlocks a disk based on its IsLockable status.
 func Toggle(disk *ghw.Disk, password string) error {
 	lockable, err := IsLockable(disk)
 	if err != nil {

@@ -11,6 +11,8 @@ import (
 	"github.com/jaypipes/ghw"
 )
 
+// Create sets up a virtual device for the given disk by unveiling its LUKS header
+// and creating a device-mapper target.
 func Create(disk *ghw.Disk, password string) error {
 	logger.WithField("disk", disk.Name).Info("Starting virtual disk creation")
 
@@ -70,6 +72,7 @@ func Create(disk *ghw.Disk, password string) error {
 	return nil
 }
 
+// Remove tears down the virtual device and cleans up associated resources.
 func Remove(disk *ghw.Disk) error {
 	logger.WithField("disk", disk.Name).Info("Removing virtual disk")
 	virtualName := GetVirtualName(disk)
@@ -103,6 +106,7 @@ func Remove(disk *ghw.Disk) error {
 	return errors.Join(errs...)
 }
 
+// GetVirtualName returns the device-mapper name for the virtual device.
 func GetVirtualName(disk *ghw.Disk) string {
 	return fmt.Sprintf("velo_%s", disk.Name)
 }

@@ -8,6 +8,7 @@ import (
 
 var logger = logrus.New()
 
+// InitLog initializes the global logger with the specified log level.
 func InitLog(levelStr string) {
 	logger.SetFormatter(&logrus.TextFormatter{
 		FullTimestamp: true,
