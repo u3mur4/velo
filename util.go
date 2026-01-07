@@ -2,14 +2,14 @@ package velo
 
 import (
 	"os"
-	"path"
+	"path/filepath"
 )
 
-func writeBytesToDir(file_path string, data []byte) error {
-	return os.WriteFile(file_path, data, 0600)
+func writePrivateFile(filePath string, data []byte) error {
+	return os.WriteFile(filePath, data, 0600)
 }
 
 func writeBytesToDevShm(name string, data []byte) (string, error) {
-	file_path := path.Join("/dev/shm", name)
-	return file_path, writeBytesToDir(file_path, data)
+	filePath := filepath.Join("/dev/shm", name)
+	return filePath, writePrivateFile(filePath, data)
 }

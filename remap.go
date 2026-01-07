@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"gitea.morix.site/velo/losetup"
 	"github.com/anatol/devmapper.go"
@@ -31,8 +32,8 @@ func Create(disk *ghw.Disk, password string) error {
 	}()
 
 	// 1. Write headers to shm and attach loop devices
-	headerPath, err := writeBytesToDevShm(disk.Name+".header", headerData)
-	if err != nil {
+	headerPath := getHeaderPath(disk)
+	if err := writePrivateFile(headerPath, headerData); err != nil {
 		return err
 	}
 	headerLoop, err := losetup.Attach(headerPath, 0, true)
@@ -81,24 +82,21 @@ func Remove(disk *ghw.Disk) error {
 	}
 
 	// Detach loops for data
-	for _, suffix := range []string{".header"} {
-		path := "/dev/shm/" + disk.Name + suffix
-
-		// Use local losetup package to find and detach
-		if devices, err := losetup.FindAssociatedForFile(path); err == nil {
-			for _, dev := range devices {
-				if err := dev.Detach(); err != nil {
-					logger.WithError(err).WithField("disk", disk.Name).Error("losetup detach failed")
-					errs = append(errs, err)
-				}
-			}
-		}
-
-		if err := os.Remove(path); err != nil {
-			if !os.IsNotExist(err) {
-				logger.WithError(err).WithField("disk", disk.Name).Error("os remove failed")
+	headerPath := getHeaderPath(disk)
+	// Use local losetup package to find and detach
+	if devices, err := losetup.FindAssociatedForFile(headerPath); err == nil {
+		for _, dev := range devices {
+			if err := dev.Detach(); err != nil {
+				logger.WithError(err).WithField("disk", disk.Name).Error("losetup detach failed")
 				errs = append(errs, err)
 			}
+		}
+	}
+
+	if err := os.Remove(headerPath); err != nil {
+		if !os.IsNotExist(err) {
+			logger.WithError(err).WithField("disk", disk.Name).Error("os remove failed")
+			errs = append(errs, err)
 		}
 	}
 
@@ -107,4 +105,8 @@ func Remove(disk *ghw.Disk) error {
 
 func GetVirtualName(disk *ghw.Disk) string {
 	return fmt.Sprintf("velo_%s", disk.Name)
+}
+
+func getHeaderPath(disk *ghw.Disk) string {
+	return filepath.Join("/dev/shm", disk.Name+".header")
 }
