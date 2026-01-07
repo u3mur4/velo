@@ -15,7 +15,7 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-func All() ([]*ghw.Disk, error) {
+func AllDisk() ([]*ghw.Disk, error) {
 	info, err := ghw.Block()
 	if err != nil {
 		return nil, err
@@ -24,15 +24,15 @@ func All() ([]*ghw.Disk, error) {
 	return info.Disks, nil
 }
 
-type FilterOptions struct {
+type DiskFilterOptions struct {
 	Name         string
 	WWN          string
 	SerialNumber string
 }
 
-func Find(opts FilterOptions) (*ghw.Disk, error) {
+func FindDisk(opts DiskFilterOptions) (*ghw.Disk, error) {
 	logger.WithField("options", opts).Debug("Searching for disk matching criteria")
-	disks, err := All()
+	disks, err := AllDisk()
 	if err != nil {
 		logger.WithError(err).Error("Failed to list disks")
 		return nil, err

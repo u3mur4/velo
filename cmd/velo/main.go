@@ -55,8 +55,8 @@ func makeSureDisk(disk *ghw.Disk) {
 	}
 }
 
-func buildDiskFilterOptions(cmd *cobra.Command) (velo.FilterOptions, error) {
-	opts := velo.FilterOptions{}
+func buildDiskFilterOptions(cmd *cobra.Command) (velo.DiskFilterOptions, error) {
+	opts := velo.DiskFilterOptions{}
 
 	name, err := cmd.Flags().GetString("name")
 	if err != nil {
@@ -91,7 +91,7 @@ func getDiskFromCommand(cmd *cobra.Command) (*ghw.Disk, error) {
 		return nil, err
 	}
 
-	disk, err := velo.Find(opts)
+	disk, err := velo.FindDisk(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +278,7 @@ func main() {
 		Short: "List system disks",
 		Long:  "List all disks in the system in a compact table format. It indicates which disks are 'lockable' according to velo's strict forensic safety policies (e.g., raw LUKS2 disks without partition tables).",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			disks, err := velo.All()
+			disks, err := velo.AllDisk()
 			if err != nil {
 				return err
 			}
