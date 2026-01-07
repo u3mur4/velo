@@ -162,7 +162,7 @@ func printDisksTable(disks []*ghw.Disk, verbose bool) {
 	for _, disk := range disks {
 		// Check if disk is lockable
 		lockable := "✓"
-		hasSig, err := velo.HasLUKS2SignatureOnDisk(disk)
+		hasSig, err := velo.IsLockable(disk)
 		if err != nil || !hasSig {
 			lockable = "✗"
 		}

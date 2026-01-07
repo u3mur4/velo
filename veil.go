@@ -66,7 +66,7 @@ func Unlock(disk *ghw.Disk, password string) error {
 // It handles headers of any size (probes 16MB first, then re-fetches exact size).
 func getUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 	// 1. Initial Probe (16MB)
-	data, err := prepareRegion(disk, DefaultHeaderSize, password, true)
+	data, err := prepareRegion(disk, defaultHeaderSize, password, true)
 	if err != nil {
 		return nil, err
 	}
@@ -101,12 +101,12 @@ func getUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 
 // Toggle toggles the encrypted state of the disk.
 func Toggle(disk *ghw.Disk, password string) error {
-	hasSig, err := HasLUKS2SignatureOnDisk(disk)
+	lockable, err := IsLockable(disk)
 	if err != nil {
 		return err
 	}
 
-	if hasSig {
+	if lockable {
 		return Lock(disk, password)
 	}
 	return Unlock(disk, password)

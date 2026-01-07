@@ -85,7 +85,7 @@ func hasLUKS2Signature(data []byte) bool {
 }
 
 const (
-	DefaultHeaderSize = 16 * 1024 * 1024 // 16 MiB (default for modern LUKS2)
+	defaultHeaderSize = 16 * 1024 * 1024 // 16 MiB (default for modern LUKS2)
 )
 
 // getLUKSHeaderSize parses the LUKS2 header and returns the data segment offset (header size).
@@ -159,8 +159,12 @@ func getLUKSHeaderSize(path string) (int64, error) {
 	return 0, fmt.Errorf("could not find data segment offset in LUKS2 metadata")
 }
 
-// HasLUKS2SignatureOnDisk reads the first 8 bytes of the disk and checks for LUKS2 signature.
-func HasLUKS2SignatureOnDisk(disk *ghw.Disk) (bool, error) {
+func IsLockable(disk *ghw.Disk) (bool, error) {
+	return hasLUKS2SignatureOnDisk(disk)
+}
+
+// hasLUKS2SignatureOnDisk reads the first 8 bytes of the disk and checks for LUKS2 signature.
+func hasLUKS2SignatureOnDisk(disk *ghw.Disk) (bool, error) {
 	data, err := readRegion(disk, 0, 8)
 	if err != nil {
 		return false, err
