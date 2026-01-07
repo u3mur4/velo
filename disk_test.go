@@ -85,3 +85,37 @@ func TestFindDisk(t *testing.T) {
 		t.Errorf("expected disk name %s, got %s", disk.Name, found.Name)
 	}
 }
+
+func TestGetLUKSHeaderSize_Corrupted(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("skipping test; must be run as root")
+	}
+
+	// Create a raw disk with NO LUKS header
+	disk, cleanup := setupTestDisk(t, 16*MB, 0)
+	defer cleanup()
+
+	path := GetDevicePath(disk)
+
+	// Write random garbage to the start where LUKS header would be
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_SYNC, 0)
+	if err != nil {
+		t.Fatalf("failed to open disk for writing garbage: %v", err)
+	}
+	garbage := make([]byte, 4096)
+	// Fill with "random" non-LUKS data
+	for i := range garbage {
+		garbage[i] = 0xAA
+	}
+	if _, err := f.Write(garbage); err != nil {
+		f.Close()
+		t.Fatalf("failed to write garbage: %v", err)
+	}
+	f.Close()
+
+	// Expect error
+	_, err = GetLUKSHeaderSize(path)
+	if err == nil {
+		t.Error("expected error when reading corrupted/missing LUKS header, got nil")
+	}
+}
