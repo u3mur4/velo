@@ -4,7 +4,7 @@ VERSION=$(shell git describe --tags --always)
 COMMIT=$(shell git rev-parse --short HEAD)
 LDFLAGS=-ldflags "-X main.Version=$(VERSION) -X main.Commit=$(COMMIT)"
 
-.PHONY: all build release release_upx clean
+.PHONY: all build release release_upx clean test test_cleanup
 
 all: build
 
@@ -21,4 +21,10 @@ release_upx: release
 
 clean:
 	rm -f $(BINARY_NAME)
+
+test:
+	go test -exec sudo -v ./...
+
+test_cleanup:
+	sudo rm -rf /tmp/velo-test-cache
 
