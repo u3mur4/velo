@@ -2,7 +2,6 @@ package velo
 
 import (
 	"bytes"
-	"crypto/rand"
 	"fmt"
 	"io"
 	"os"
@@ -131,8 +130,8 @@ func copyFile(src, dst string) error {
 func writePattern(t *testing.T, path string, offset int64, size int64) []byte {
 	t.Helper()
 	pattern := make([]byte, size)
-	if _, err := rand.Read(pattern); err != nil {
-		t.Fatalf("failed to generate random pattern: %v", err)
+	for i := range pattern {
+		pattern[i] = byte((int64(i) + offset) % 256)
 	}
 
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0644)
