@@ -57,7 +57,7 @@ func Create(disk *ghw.Disk, password string) error {
 	s2 := devmapper.LinearTable{
 		Start:         headerSize,
 		Length:        bodySize,
-		BackendDevice: "/dev/" + disk.Name,
+		BackendDevice: GetDevicePath(disk),
 		BackendOffset: headerSize,
 	}
 

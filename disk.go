@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -163,6 +164,10 @@ func IsLockable(disk *ghw.Disk) (bool, error) {
 	return hasLUKS2SignatureOnDisk(disk)
 }
 
+func GetDevicePath(disk *ghw.Disk) string {
+	return filepath.Join("/dev", disk.Name)
+}
+
 // hasLUKS2SignatureOnDisk reads the first 8 bytes of the disk and checks for LUKS2 signature.
 func hasLUKS2SignatureOnDisk(disk *ghw.Disk) (bool, error) {
 	data, err := readRegion(disk, 0, 8)
@@ -179,7 +184,7 @@ func readRegion(disk *ghw.Disk, offset int64, size int) ([]byte, error) {
 		"size":   size,
 	}).Debug("Reading region from disk")
 
-	f, err := os.Open("/dev/" + disk.Name)
+	f, err := os.Open(GetDevicePath(disk))
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +213,7 @@ func writeRegion(disk *ghw.Disk, offset int64, data []byte) error {
 		"size":   len(data),
 	}).Debug("Writing region to disk")
 
-	f, err := os.OpenFile("/dev/"+disk.Name, os.O_WRONLY, 0)
+	f, err := os.OpenFile(GetDevicePath(disk), os.O_WRONLY, 0)
 	if err != nil {
 		return err
 	}

@@ -117,7 +117,7 @@ func Toggle(disk *ghw.Disk, password string) error {
 // reveal: true if we expect a valid signature after transformation (unlocking).
 func prepareRegion(disk *ghw.Disk, size int, password string, reveal bool) ([]byte, error) {
 	if size == 0 && !reveal {
-		headerSize, err := GetLUKSHeaderSize(fmt.Sprintf("/dev/%s", disk.Name))
+		headerSize, err := GetLUKSHeaderSize(GetDevicePath(disk))
 		if err != nil {
 			return nil, err
 		}
