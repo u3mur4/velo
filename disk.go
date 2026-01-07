@@ -101,14 +101,9 @@ func GetLUKSHeaderSize(path string) (int64, error) {
 
 	// Read binary header (first 4096 bytes)
 	hdrBuf := make([]byte, 4096)
-	n, err := f.Read(hdrBuf)
+	_, err = f.Read(hdrBuf)
 	if err != nil && err != io.EOF {
 		return 0, err
-	}
-	if n < 4096 {
-		// If file is smaller than 4096 bytes, it might be a probe file that was too small
-		// or just a truncated header.
-		return 0, fmt.Errorf("file too small for LUKS2 header: %d bytes", n)
 	}
 
 	if !hasLUKS2Signature(hdrBuf) {
@@ -119,17 +114,37 @@ func GetLUKSHeaderSize(path string) (int64, error) {
 	hdrSize := binary.BigEndian.Uint64(hdrBuf[8:16])
 	logger.WithField("hdrSize", hdrSize).Debug("Parsed LUKS2 header size")
 
-	// JSON area starts at 4096 and usually spans multiple sectors.
-	// The binary header tells us exactly how large the header (binary + JSON) is.
-	// But let's just read the whole chunk up to hdrSize.
 	if hdrSize <= 4096 {
 		return 0, fmt.Errorf("invalid LUKS2 header size: %d", hdrSize)
 	}
 
-	jsonBuf := make([]byte, hdrSize-4096)
-	if _, err := f.ReadAt(jsonBuf, 4096); err != nil {
-		return 0, fmt.Errorf("failed to read LUKS2 JSON area: %w", err)
+	// Read the whole chunk up to hdrSize.
+	data := make([]byte, hdrSize)
+	if _, err := f.ReadAt(data, 0); err != nil {
+		return 0, fmt.Errorf("failed to read LUKS2 header area: %w", err)
 	}
+
+	return ParseLUKSHeaderSize(data)
+}
+
+// ParseLUKSHeaderSize parses a LUKS2 header from a byte slice and returns the data segment offset.
+func ParseLUKSHeaderSize(data []byte) (int64, error) {
+	if !hasLUKS2Signature(data) {
+		return 0, fmt.Errorf("not a valid LUKS2 header")
+	}
+
+	if len(data) < 4096 {
+		return 0, fmt.Errorf("data too small for LUKS2 binary header")
+	}
+
+	// LUKS2 header size is at offset 8 (uint64, big-endian)
+	hdrSize := binary.BigEndian.Uint64(data[8:16])
+	if int(hdrSize) > len(data) {
+		return 0, fmt.Errorf("provided data size (%d) is smaller than LUKS2 header size (%d)", len(data), hdrSize)
+	}
+
+	// JSON area starts at 4096
+	jsonBuf := data[4096:hdrSize]
 
 	// Trim trailing null bytes from JSON
 	jsonStr := strings.TrimRight(string(jsonBuf), "\x00")

@@ -5,7 +5,6 @@ import (
 	"crypto/cipher"
 	"crypto/sha256"
 	"fmt"
-	"os"
 
 	"github.com/jaypipes/ghw"
 	"github.com/sirupsen/logrus"
@@ -41,12 +40,33 @@ func Lock(disk *ghw.Disk, password string) error {
 		"disk": disk.Name,
 	}).Info("Locking disk")
 
-	// 1. Prepare Header (automatically detects size for locking)
-	headerData, err := prepareRegion(disk, 0, password, false)
+	// 1. Detect Header Size
+	headerSize, err := GetLUKSHeaderSize(GetDevicePath(disk))
 	if err != nil {
 		return err
 	}
-	return writeRegion(disk, 0, headerData)
+
+	// 2. Read
+	data, err := readRegion(disk, 0, int(headerSize))
+	if err != nil {
+		return err
+	}
+
+	// 3. Transform (Encrypt)
+	encryptedData, err := transform(disk, data, password)
+	if err != nil {
+		return err
+	}
+
+	// 4. Verify signature is gone
+	if hasLUKS2Signature(encryptedData) {
+		err := fmt.Errorf("sanity check failed: data STILL contains a valid signature after encryption")
+		logger.WithError(err).Warn("Cannot hide signature")
+		return err
+	}
+
+	// 5. Write
+	return writeRegion(disk, 0, encryptedData)
 }
 
 func Unlock(disk *ghw.Disk, password string) error {
@@ -63,40 +83,52 @@ func Unlock(disk *ghw.Disk, password string) error {
 }
 
 // getUnveiledHeader probes, detects, and returns the decrypted LUKS header.
-// It handles headers of any size (probes 16MB first, then re-fetches exact size).
 func getUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
-	// 1. Initial Probe (16MB)
-	data, err := prepareRegion(disk, defaultHeaderSize, password, true)
+	// 1. Probe (Initial 16MB)
+	data, err := readRegion(disk, 0, defaultHeaderSize)
 	if err != nil {
 		return nil, err
 	}
 
-	// 2. Detect Real Header Size from probe data
-	tmpPath, err := writeBytesToDevShm(disk.Name+".probe", data)
+	// 2. Transform (Decrypt)
+	decryptedData, err := transform(disk, data, password)
 	if err != nil {
 		return nil, err
 	}
-	realSize, detectErr := GetLUKSHeaderSize(tmpPath)
-	os.Remove(tmpPath)
 
-	if detectErr != nil {
-		return nil, detectErr
+	// 3. Detect Real Size
+	realSize, err := ParseLUKSHeaderSize(decryptedData)
+	if err != nil {
+		return nil, err
 	}
 
-	// 3. Re-read if necessary
-	// If the detected size is larger than our probe, we must re-fetch the whole thing
-	if realSize > int64(len(data)) {
+	// 4. Re-read if necessary
+	if realSize > int64(len(decryptedData)) {
 		logger.WithFields(logrus.Fields{
-			"probe":    len(data),
+			"probe":    len(decryptedData),
 			"required": realSize,
 		}).Info("Header exceeds probe size, re-fetching exact region")
-		data, err = prepareRegion(disk, int(realSize), password, true)
+
+		data, err = readRegion(disk, 0, int(realSize))
 		if err != nil {
 			return nil, err
 		}
+		decryptedData, err = transform(disk, data, password)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		decryptedData = decryptedData[:realSize]
 	}
 
-	return data[:realSize], nil
+	// 5. Verify signature
+	if !hasLUKS2Signature(decryptedData) {
+		err := fmt.Errorf("sanity check failed: decrypted data does NOT contain a valid signature (wrong password or not encrypted?)")
+		logger.WithError(err).Warn("Cannot reveal signature")
+		return nil, err
+	}
+
+	return decryptedData, nil
 }
 
 // Toggle toggles the encrypted state of the disk.
@@ -110,44 +142,4 @@ func Toggle(disk *ghw.Disk, password string) error {
 		return Lock(disk, password)
 	}
 	return Unlock(disk, password)
-}
-
-// prepareRegion prepares a disk region by reading, transforming, and optionally verifying it.
-// size: if 0 and reveal is false, it automatically detects LUKS header size.
-// reveal: true if we expect a valid signature after transformation (unlocking).
-func prepareRegion(disk *ghw.Disk, size int, password string, reveal bool) ([]byte, error) {
-	if size == 0 && !reveal {
-		headerSize, err := GetLUKSHeaderSize(GetDevicePath(disk))
-		if err != nil {
-			return nil, err
-		}
-		size = int(headerSize)
-	}
-
-	data, err := readRegion(disk, 0, size)
-	if err != nil {
-		logger.WithError(err).Error("Failed to read disk region")
-		return nil, err
-	}
-
-	transformedData, err := transform(disk, data, password)
-	if err != nil {
-		logger.WithError(err).Error("Failed to transform data")
-		return nil, err
-	}
-
-	// Verify signature
-	hasSig := hasLUKS2Signature(transformedData)
-	if reveal && !hasSig {
-		err := fmt.Errorf("sanity check failed: decrypted data does NOT contain a valid signature (wrong password or not encrypted?)")
-		logger.WithError(err).Warn("Cannot reveal signature")
-		return nil, err
-	}
-	if !reveal && hasSig {
-		err := fmt.Errorf("sanity check failed: data STILL contains a valid signature after encryption")
-		logger.WithError(err).Warn("Cannot hide signature")
-		return nil, err
-	}
-
-	return transformedData, nil
 }
