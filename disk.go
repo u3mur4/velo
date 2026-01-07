@@ -88,8 +88,8 @@ const (
 	defaultHeaderSize = 16 * 1024 * 1024 // 16 MiB (default for modern LUKS2)
 )
 
-// getLUKSHeaderSize parses the LUKS2 header and returns the data segment offset (header size).
-func getLUKSHeaderSize(path string) (int64, error) {
+// GetLUKSHeaderSize parses the LUKS2 header and returns the data segment offset (header size).
+func GetLUKSHeaderSize(path string) (int64, error) {
 	logger.WithField("path", path).Debug("Detecting LUKS header size")
 
 	f, err := os.Open(path)

@@ -76,7 +76,7 @@ func getUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	realSize, detectErr := getLUKSHeaderSize(tmpPath)
+	realSize, detectErr := GetLUKSHeaderSize(tmpPath)
 	os.Remove(tmpPath)
 
 	if detectErr != nil {
@@ -117,7 +117,7 @@ func Toggle(disk *ghw.Disk, password string) error {
 // reveal: true if we expect a valid signature after transformation (unlocking).
 func prepareRegion(disk *ghw.Disk, size int, password string, reveal bool) ([]byte, error) {
 	if size == 0 && !reveal {
-		headerSize, err := getLUKSHeaderSize(fmt.Sprintf("/dev/%s", disk.Name))
+		headerSize, err := GetLUKSHeaderSize(fmt.Sprintf("/dev/%s", disk.Name))
 		if err != nil {
 			return nil, err
 		}

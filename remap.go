@@ -44,7 +44,7 @@ func Create(disk *ghw.Disk, password string) error {
 	headerSize := uint64(len(headerData))
 	bodySize := disk.SizeBytes - headerSize
 
-	virtualName := getVirtualName(disk.Name)
+	virtualName := GetVirtualName(disk)
 
 	// Segment 1: Header (RAM)
 	s1 := devmapper.LinearTable{
@@ -71,7 +71,7 @@ func Create(disk *ghw.Disk, password string) error {
 
 func Remove(disk *ghw.Disk) error {
 	logger.WithField("disk", disk.Name).Info("Removing virtual disk")
-	virtualName := getVirtualName(disk.Name)
+	virtualName := GetVirtualName(disk)
 
 	var errs []error
 
@@ -105,6 +105,6 @@ func Remove(disk *ghw.Disk) error {
 	return errors.Join(errs...)
 }
 
-func getVirtualName(diskName string) string {
-	return fmt.Sprintf("velo_%s", diskName)
+func GetVirtualName(disk *ghw.Disk) string {
+	return fmt.Sprintf("velo_%s", disk.Name)
 }
