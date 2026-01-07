@@ -10,7 +10,7 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-func transform(disk *ghw.Disk, data []byte, password string) ([]byte, error) {
+func crypt(disk *ghw.Disk, data []byte, password string) ([]byte, error) {
 	if password == "" {
 		return nil, fmt.Errorf("password cannot be empty")
 	}
@@ -53,7 +53,7 @@ func Lock(disk *ghw.Disk, password string) error {
 	}
 
 	// 3. Transform (Encrypt)
-	encryptedData, err := transform(disk, data, password)
+	encryptedData, err := crypt(disk, data, password)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func getUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 	}
 
 	// 2. Transform (Decrypt)
-	decryptedData, err := transform(disk, data, password)
+	decryptedData, err := crypt(disk, data, password)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func getUnveiledHeader(disk *ghw.Disk, password string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		decryptedData, err = transform(disk, data, password)
+		decryptedData, err = crypt(disk, data, password)
 		if err != nil {
 			return nil, err
 		}
