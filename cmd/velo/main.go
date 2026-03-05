@@ -6,9 +6,9 @@ import (
 	"slices"
 	"syscall"
 
-	"gitea.morix.site/velo"
 	"github.com/jaypipes/ghw"
 	"github.com/spf13/cobra"
+	"github.com/u3mur4/velo"
 	"golang.org/x/term"
 )
 

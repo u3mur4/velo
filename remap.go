@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"gitea.morix.site/velo/losetup"
 	"github.com/anatol/devmapper.go"
 	"github.com/jaypipes/ghw"
+	"github.com/u3mur4/velo/losetup"
 )
 
 // Create sets up a virtual device for the given disk by unveiling its LUKS header

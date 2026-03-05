@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"gitea.morix.site/velo/losetup"
 	"github.com/jaypipes/ghw"
+	"github.com/u3mur4/velo/losetup"
 )
 
 const (

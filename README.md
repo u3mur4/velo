@@ -2,6 +2,9 @@
 
 *Latin "velo" — to veil, cover, hide*
 
+> [!WARNING]
+> This application is still in **beta stage**. Make sure you have a backup of your data before using velo. Use at your own risk.
+
 ## Why velo?
 
 LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tools can easily detect encrypted volumes by their headers. `velo` solves this by encrypting the LUKS header in-place, making your disk indistinguishable from random noise (statistically identical to a drive that has undergone a random secure wipe). Similar to VeraCrypt's hidden volume feature, it provides **plausible deniability**: there's no evidence that encryption exists at all.
@@ -16,7 +19,7 @@ LUKS2 encryption protects your data, but it cannot hide *itself*—forensic tool
 ### Building
 
 ```bash
-git clone git@gitea.morix.site:hunser92/velo.git
+git clone github.com/u3mur4/velo.git
 cd velo
 
 make build          # Standard build

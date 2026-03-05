@@ -1,4 +1,4 @@
-module gitea.morix.site/velo
+module github.com/u3mur4/velo
 
 go 1.24.0
 
